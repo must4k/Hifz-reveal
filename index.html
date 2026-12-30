@@ -76,6 +76,9 @@ footer button{white-space:nowrap}
 .ayah{padding:8px 0;border-bottom:1px solid #a9b6c866}
 .ar{display:flex;flex-wrap:wrap;gap:0 8px;line-height:2}
 .tr{direction:ltr;text-align:left;font:15px/1.5 system-ui,sans-serif;color:var(--night);padding:4px 2px 0}
+.ayah .tr{display:none}
+/* only once every word is unveiled and none is marked red */
+.ayah:not(:has(.w:not(.end):not(.on),.w.miss,.w.pron)) .tr{display:block}
 .ayah .w.miss.on span,.ayah .w.pron.on span{color:var(--bad)}
 </style>
 </head>
@@ -243,6 +246,9 @@ function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.clas
   if(!ayahView()){ el.scrollIntoView({block:'nearest'}); return; }
   // keep the ayah being recited, and its translation, in view
   const a=el.closest('.ayah'), tall=a.offsetHeight>$('page').clientHeight;
+  // just finished an ayah: keep its translation on screen
+  const done=pos>0&&marks[pos]&&marks[pos-1].key!==marks[pos].key&&a.previousElementSibling?.querySelector?.('.tr');
+  if(done&&done.offsetParent){ done.scrollIntoView({block:'center',behavior:'smooth'}); return; }
   (tall?el:a).scrollIntoView({block:'center',behavior:'smooth'}); }
 function apply(res){
   if(res.pos<=pos) return;
