@@ -51,6 +51,12 @@ select{max-width:46vw}
 <header>
   <select id="surah" aria-label="Go to surah"></select>
   <select id="juz" aria-label="Go to juz"></select>
+  <select id="tries" aria-label="Reveal the next word after wrong attempts">
+    <option value="0">Auto-reveal: off</option>
+    <option value="1">Reveal after 1 wrong try</option>
+    <option value="3">Reveal after 3 wrong tries</option>
+    <option value="5">Reveal after 5 wrong tries</option>
+  </select>
   <button id="prev">‹ Prev</button>
   <label>Page <input id="num" type="number" min="1" max="604" value="1"></label>
   <button id="nxt">Next ›</button>
@@ -137,7 +143,7 @@ const say=t=>$('status').firstChild.textContent=t+' ';
 
 async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
-  const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; $('page').textContent=''; say('Loading page…');
+  const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; $('page').textContent=''; say('Loading page…');
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2`);
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -194,7 +200,24 @@ const smart=()=>$('smart').checked;
 let tilawa=null, loading=null, mic=null, session=null, gen=0;
 const idle=()=>{ $('mic').textContent='🎙 Start reciting'; $('mic').classList.remove('live'); };
 const live=()=>{ $('mic').textContent='⏹ Stop'; $('mic').classList.add('live'); };
-function dropSession(){ gen++; const m=mic; mic=session=null; m?.stop().catch(()=>{}); }
+function dropSession(){ gen++; burst=null; const m=mic; mic=session=null; m?.stop().catch(()=>{}); }
+// a wrong try = some speech, then a pause, with no new word unveiled
+let tries=0, triesAt=-1, floor=-60, burst=null;
+function failedTry(){
+  const n=+$('tries').value; if(!n||pos>=words.length) return;
+  if(triesAt!==pos){ triesAt=pos; tries=0; }
+  if(++tries<n){ say('Not quite ('+tries+' of '+n+')'); return; }
+  tries=0; apply({pos:pos+1,missed:[pos]});
+  if(pos<words.length) say('Here is the word.');
+  if(!smart()) restart();
+}
+// Tilawa: find the pauses from the microphone level (called about every 20 ms)
+function level(db){
+  floor=Math.min(db,floor+0.05);
+  const now=performance.now();
+  if(db>floor+12&&db>-55){ burst||={ms:0,pos}; burst.ms+=20; burst.last=now; }
+  else if(burst&&now-burst.last>900){ if(burst.ms>=300&&pos===burst.pos) failedTry(); burst=null; }
+}
 function restart(){ base={}; if(!listening) return; if(smart()){ dropSession(); if(words.length) startSmart(); } else rec?.abort(); }
 function pause(){ base={}; if(smart()) dropSession(); else if(listening) rec?.abort(); }
 function stopAll(){ listening=false; dropSession(); rec?.stop(); idle(); }
@@ -215,7 +238,7 @@ async function startSmart(){
     const a=marks[Math.min(pos,marks.length-1)], z=marks[marks.length-1];
     const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked});
     s.subscribe(e=>{ if(my===gen) onTilawa(e); });
-    const m=await engine.listen(s,{prepared});
+    const m=await engine.listen(s,{prepared,onLevel:db=>{ if(my===gen) level(db); }});
     if(my!==gen){ m.stop().catch(()=>{}); return; }
     mic=m; session=s; say('Listening…');
   }catch(e){
@@ -253,6 +276,7 @@ function startRec(){
       const text=e.results[i][0].transcript; $('heard').textContent=text.split(' ').slice(-5).join(' ');
       if(!(i in base)) base[i]=pos;
       apply(align(words,base[i],text.split(/\s+/).map(norm).filter(Boolean),$('strict').checked));
+      if(e.results[i].isFinal&&pos===base[i]) failedTry();
     }
   };
   rec.onerror=e=>{ if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){listening=false;say('Microphone blocked: allow it for this site.');} else if(e.error==='network') say('Speech service needs internet.'); };
@@ -260,11 +284,12 @@ function startRec(){
   rec.start(); listening=true; live(); say('Listening…');
 }
 $('mic').onclick=()=>{ if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
+$('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
 $('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
-$('reset').onclick=()=>{ pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
+$('reset').onclick=()=>{ triesAt=-1; pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
 $('prev').onclick=()=>{pause();load(page-1)};
 $('nxt').onclick=()=>{pause();load(page+1)};
 $('num').onchange=e=>{pause();load(+e.target.value)};
