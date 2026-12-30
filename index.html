@@ -31,7 +31,7 @@ select{max-width:46vw}
 .bsm{text-align:center;line-height:2.3;color:var(--night)}
 .w{cursor:pointer;color:transparent;border-radius:6px;transition:color .4s}
 .w.on{color:var(--ink)}
-.w.end{color:#3f5f8c}
+.w.end{padding:0 8px;color:#3f5f8c}
 .w.miss{color:var(--bad)}
 .line .w{line-height:1.85;margin:.22em 0;padding:0 3px}
 .w.cur{background:#dbe6f6}
@@ -166,7 +166,7 @@ async function load(n,target){
       }
       if(!lines.has(ln)){const d=document.createElement('div');d.className='line';lines.set(ln,d);$('page').append(d);}
       lines.get(ln).append(s);
-      if(w.char_type_name==='end'){s.className='w end';continue;}
+      if(w.char_type_name==='end'){s.className='w end';s.title='Repeat this ayah';const key=v.verse_key;s.onclick=()=>repeatAyah(key);continue;}
       const i=words.length; words.push(norm(w.text_imlaei||w.text_uthmani||w.text)); els.push(s);
       marks.push({key:v.verse_key,surah:su,ayah:ay,juz:v.juz_number});
       index.set(v.verse_key+':'+(w.position||k+1),i);
@@ -221,6 +221,13 @@ function level(db){
   const now=performance.now();
   if(db>floor+12&&db>-55){ burst||={ms:0,pos}; burst.ms+=20; burst.last=now; }
   else if(burst&&now-burst.last>900){ if(burst.ms>=300&&pos===burst.pos) failedTry(); burst=null; }
+}
+// tapping an ayah number hides just that ayah and listens from its start
+function repeatAyah(key){
+  const first=marks.findIndex(m=>m.key===key); if(first<0) return;
+  els.forEach((e,i)=>{ if(marks[i].key===key) e.className='w'; });
+  pos=first; from=Math.min(from,first); triesAt=-1; restart(); mark();
+  say('Recite ayah '+key.split(':')[1]+' again.');
 }
 function restart(){ base={}; if(!listening) return; if(smart()){ dropSession(); if(words.length) startSmart(); } else rec?.abort(); }
 function pause(){ base={}; if(smart()) dropSession(); else if(listening) rec?.abort(); }
