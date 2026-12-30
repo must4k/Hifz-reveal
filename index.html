@@ -237,8 +237,10 @@ function onTilawa(e){
   } else if(e.type==='checker'){
     const i=at(e.location); if(i===undefined) return;
     const cls=['wrong_word','omitted_word','skipped_passage','added_word'].includes(e.errorClass)?'miss':'pron';
-    if(e.state==='confirmed'){ els[i].classList.add(cls); say(NAMES[e.errorClass]||'Check this word'); }
-    else if(e.state==='resolved') els[i].classList.remove(cls);
+    // a skipped word is shown red at once: waiting for 'confirmed' takes two more ayahs
+    const skipped=e.errorClass==='omitted_word'||e.errorClass==='skipped_passage';
+    if(e.state==='confirmed'||(skipped&&e.state==='suspected')){ els[i].classList.add('on',cls); say(NAMES[e.errorClass]||'Check this word'); }
+    else if(e.state==='resolved'||e.state==='uncertain') els[i].classList.remove(cls);
   }
 }
 
