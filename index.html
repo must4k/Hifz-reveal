@@ -98,14 +98,15 @@ JUZ_PAGE.forEach((_,i)=>$('juz').add(new Option('Juz '+(i+1),i+1)));
 let marks=[];
 // show the surah/juz of the current position
 function sync(){ const m=marks[Math.min(pos,marks.length-1)]; if(m){ $('surah').value=m.surah; $('juz').value=m.juz; } }
-// start reciting from word i; earlier words are shown
-function startAt(i){ pos=i; restart(); els.forEach((e,j)=>e.className=j<i?'w on':'w'); mark(); }
+// start reciting from word i; everything stays hidden
+let from=0;
+function startAt(i){ from=pos=i; restart(); els.forEach(e=>e.className='w'); mark(); }
 let words=[], els=[], pos=0, page=1, listening=false, rec=null, base={}, loadId=0;
 const say=t=>$('status').firstChild.textContent=t+' ';
 
 async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
-  const id=++loadId; words=[]; els=[]; marks=[]; pos=0; base={}; $('page').textContent=''; say('Loading page…');
+  const id=++loadId; words=[]; els=[]; marks=[]; pos=from=0; base={}; $('page').textContent=''; say('Loading page…');
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&per_page=50&mushaf=2`);
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -164,7 +165,7 @@ function startRec(){
 }
 $('mic').onclick=()=>{ if(listening){listening=false;rec.stop();say('Stopped.');} else startRec(); };
 $('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); restart(); } };
-$('reset').onclick=()=>{ pos=0; els.forEach(e=>e.className='w'); restart(); mark(); };
+$('reset').onclick=()=>{ pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
 $('prev').onclick=()=>{restart();load(page-1)};
 $('nxt').onclick=()=>{restart();load(page+1)};
 $('num').onchange=e=>{restart();load(+e.target.value)};
