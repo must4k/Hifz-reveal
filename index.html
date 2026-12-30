@@ -72,6 +72,11 @@ footer button{padding:8px 10px;font-size:14px}
 footer{display:grid;grid-template-columns:auto auto auto;justify-content:center}
 #status{font-size:12px;grid-column:1/-1}
 footer button{white-space:nowrap}
+#page.ayahs{justify-content:flex-start;font-size:28px}
+.ayah{padding:8px 0;border-bottom:1px solid #a9b6c866}
+.ar{display:flex;flex-wrap:wrap;gap:0 8px;line-height:2}
+.tr{direction:ltr;text-align:left;font:15px/1.5 system-ui,sans-serif;color:var(--night);padding:4px 2px 0}
+.ayah .w.miss.on span,.ayah .w.pron.on span{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -82,6 +87,17 @@ footer button{white-space:nowrap}
 </header>
 <div id="menu" hidden>
   <div class="row"><button id="prev">‹ Prev</button><label>Page <input id="num" type="number" min="1" max="604" value="1"></label><button id="nxt">Next ›</button></div>
+  <select id="view" aria-label="View">
+    <option value="page">View: full page</option>
+    <option value="ayah">View: ayah by ayah with translation</option>
+  </select>
+  <select id="translation" aria-label="English translation">
+    <option value="20">Saheeh International</option>
+    <option value="85">Abdel Haleem</option>
+    <option value="22">Yusuf Ali</option>
+    <option value="19">Pickthall</option>
+    <option value="203">Hilali &amp; Khan</option>
+  </select>
   <select id="tries" aria-label="Reveal the next word after wrong attempts">
     <option value="0">Auto-reveal: off</option>
     <option value="1">Reveal after 1 wrong try</option>
@@ -171,10 +187,11 @@ async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
   const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; $('page').textContent=''; say('Loading page…');
   try{
-    const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2`);
+    const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2${ayahView()?'&translations='+$('translation').value:''}`);
     if(!r.ok) throw new Error('HTTP '+r.status);
     const data=await r.json(); if(id!==loadId) return;
-    const lines=new Map();
+    const lines=new Map(), byAyah=ayahView();
+    $('page').classList.toggle('ayahs',byAyah);
     for(const v of data.verses){
       const tj=tajweedWords(v.text_uthmani_tajweed), count=v.words.filter(w=>w.char_type_name!=='end').length;
       let k=0;
@@ -188,8 +205,17 @@ async function load(n,target){
         const h=document.createElement('div'); h.className='head'; h.textContent='۞ Surah '+SURAHS[su-1]+' ۞'; $('page').append(h);
         if(su!==1&&su!==9){ const b=document.createElement('div'); b.className='bsm'; b.textContent='بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'; $('page').append(b); }
       }
-      if(!lines.has(ln)){const d=document.createElement('div');d.className='line';lines.set(ln,d);$('page').append(d);}
-      lines.get(ln).append(s);
+      const group=byAyah?v.verse_key:ln;
+      if(!lines.has(group)){
+        const d=document.createElement('div');
+        if(byAyah){
+          d.className='ayah';
+          const ar=document.createElement('div'); ar.className='ar';
+          const tr=document.createElement('div'); tr.className='tr'; tr.textContent=ay+'. '+plain(v.translations?.[0]?.text);
+          d.append(ar); d.append(tr); $('page').append(d); lines.set(group,ar);
+        } else { d.className='line'; $('page').append(d); lines.set(group,d); }
+      }
+      lines.get(group).append(s);
       if(w.char_type_name==='end'){s.className='w end';s.title='Repeat this ayah';const key=v.verse_key;s.onclick=()=>repeatAyah(key);continue;}
       const i=words.length; words.push(norm(w.text_imlaei||w.text_uthmani||w.text)); els.push(s);
       marks.push({key:v.verse_key,surah:su,ayah:ay,juz:v.juz_number});
@@ -205,12 +231,19 @@ async function load(n,target){
     if(listening&&smart()) restart();
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
+const ayahView=()=>$('view').value==='ayah';
+// translation text without footnote numbers or markup
+const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
 function fit(){
-  const box=$('page'); box.style.fontSize='';
+  const box=$('page'); box.style.fontSize=''; if(ayahView()) return;
   let size=parseFloat(getComputedStyle(box).fontSize);
   while(size>10 && (box.scrollHeight>box.clientHeight+1 || [...box.children].some(l=>l.scrollWidth>l.clientWidth+1))) box.style.fontSize=(--size)+'px';
 }
-function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur)); els[pos]?.scrollIntoView({block:'nearest'}); }
+function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur)); const el=els[pos]||els[pos-1]; if(!el) return;
+  if(!ayahView()){ el.scrollIntoView({block:'nearest'}); return; }
+  // keep the ayah being recited, and its translation, in view
+  const a=el.closest('.ayah'), tall=a.offsetHeight>$('page').clientHeight;
+  (tall?el:a).scrollIntoView({block:'center',behavior:'smooth'}); }
 function apply(res){
   if(res.pos<=pos) return;
   for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
@@ -324,6 +357,9 @@ $('strict').onchange=()=>restart();
 const showMenu=open=>{ $('menu').hidden=!open; $('menubtn').setAttribute('aria-expanded',open); };
 $('menubtn').onclick=()=>showMenu($('menu').hidden);
 addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn')) showMenu(false); });
+function redraw(){ const keep=pos; pause(); load(page,keep?(m,i)=>i===keep:undefined); }
+$('view').onchange=()=>{ showMenu(false); redraw(); };
+$('translation').onchange=()=>{ $('view').value='ayah'; showMenu(false); redraw(); };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
