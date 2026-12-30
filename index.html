@@ -53,7 +53,7 @@ select{max-width:46vw}
   <button id="prev">‹ Prev</button>
   <label>Page <input id="num" type="number" min="1" max="604" value="1"></label>
   <button id="nxt">Next ›</button>
-  <label><input type="checkbox" id="strict" style="width:auto"> Strict</label>
+  <label><input type="checkbox" id="strict" checked style="width:auto"> Strict</label>
 </header>
 <div class="opts">
   <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
@@ -225,7 +225,11 @@ const NAMES={wrong_word:'Different word',omitted_word:'Missed word',skipped_pass
 function onTilawa(e){
   if(e.type==='position'){
     const w=e.state==='locked'&&e.observed[0]?.word; const i=w?at(w):undefined;
-    if(i!==undefined&&i>=pos&&i-pos<30) apply({pos:i+1,missed:[]});
+    if(i!==undefined&&i>=pos&&i-pos<30){
+      const s=e.observed[0].support, need=$('strict').checked?0.75:0.6;
+      const heard=!s||!s.length||s.matched/s.length>=need;
+      apply({pos:heard?i+1:i,missed:[]});
+    }
   } else if(e.type==='checker'){
     const i=at(e.location); if(i===undefined) return;
     const cls=['wrong_word','omitted_word','skipped_passage','added_word'].includes(e.errorClass)?'miss':'pron';
