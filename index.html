@@ -39,7 +39,8 @@ select{max-width:46vw}
 #heard{direction:rtl}
 .opts{display:flex;gap:4px 14px;justify-content:center;flex-wrap:wrap;padding:0 10px 6px;font-size:13px}
 .opts input{width:auto}
-.w.pron.on{text-decoration:underline wavy #d97706}
+.w.pron.on{color:var(--bad);text-decoration:underline wavy var(--bad)}
+.line .w.miss.on span,.line .w.pron.on span{color:var(--bad)}
 .tj .w.on .ham_wasl,.tj .w.on .slnt,.tj .w.on .laam_shamsiyah{color:#999}
 .tj .w.on .madda_normal{color:#537fff}.tj .w.on .madda_permissible{color:#4050ff}.tj .w.on .madda_obligatory{color:#2144c1}.tj .w.on .madda_necessary{color:#000ebc}
 .tj .w.on .qalaqah{color:#dd0008}.tj .w.on .ghunnah{color:#ff7e1e}
@@ -66,7 +67,7 @@ select{max-width:46vw}
 <div class="opts">
   <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
   <label><input type="checkbox" id="smart" checked> Tilawa listening (about 42 MB first time)</label>
-  <label><input type="checkbox" id="pron"> Check harakat &amp; tajweed (beta)</label>
+  <label><input type="checkbox" id="pron" checked> Check harakat &amp; tajweed (beta)</label>
 </div>
 <main id="page"></main>
 <footer>
@@ -194,7 +195,9 @@ function apply(res){
     const id=loadId;
     if(page>=604){ say('You have reached the end of the mushaf.'); return; }
     say('Page complete. Turning the page…');
-    setTimeout(()=>{ if(id===loadId&&pos>=words.length){ pause(); load(page+1); } },1200);
+    setTimeout(()=>{ if(id!==loadId||pos<words.length) return;
+      if($('page').querySelector('.w.miss,.w.pron')){ say('Check the red words, then tap Next.'); return; }
+      pause(); load(page+1); },$('pron').checked?2500:1200);
   }
 }
 const smart=()=>$('smart').checked;
@@ -237,7 +240,7 @@ async function startSmart(){
     const engine=await tilawa;
     if(my!==gen){ prepared.release(); return; }
     const a=marks[Math.min(pos,marks.length-1)], z=marks[marks.length-1];
-    const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked});
+    const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked,minConfidence:$('strict').checked?0.45:0.6});
     s.subscribe(e=>{ if(my===gen) onTilawa(e); });
     const m=await engine.listen(s,{prepared,onLevel:db=>{ if(my===gen) level(db); }});
     if(my!==gen){ m.stop().catch(()=>{}); return; }
@@ -247,7 +250,7 @@ async function startSmart(){
     if(my!==gen) return;
     if(e.reason==='denied'){ stopAll(); say('Microphone blocked: allow it for this site.'); return; }
     console.error(e); $('smart').checked=false; dropSession(); startRec();
-    say('Tilawa could not start, using basic listening.');
+    say('Tilawa could not start. Basic listening cannot check harakat.');
   }
 }
 const at=r=>index.get(r.surah+':'+r.ayah+':'+r.word);
@@ -286,6 +289,7 @@ function startRec(){
 }
 $('mic').onclick=()=>{ if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
 $('tries').onchange=()=>{ triesAt=-1; burst=null; };
+$('strict').onchange=()=>restart();
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
