@@ -13,6 +13,7 @@ header,footer{display:flex;gap:8px;align-items:center;justify-content:center;fle
 footer{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line)}
 button,input{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit}
 input{width:70px}
+select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:inherit;max-width:46vw}
 #mic{background:var(--acc);color:var(--bg);border:0;font-weight:600}
 #page{max-width:560px;margin:auto;padding:0 10px;direction:rtl;font-family:'Amiri Quran',serif;font-size:min(5vw,28px)}
 .line{display:flex;justify-content:space-between;white-space:nowrap;line-height:2.3;border-bottom:1px solid var(--line)}
@@ -26,6 +27,8 @@ input{width:70px}
 </head>
 <body>
 <header>
+  <select id="surah" aria-label="Go to surah"></select>
+  <select id="juz" aria-label="Go to juz"></select>
   <button id="prev">‹ Prev</button>
   <label>Page <input id="num" type="number" min="1" max="604" value="1"></label>
   <button id="nxt">Next ›</button>
@@ -77,12 +80,22 @@ function align(words,start,tokens,strict){
 }
 
 const $=id=>document.getElementById(id);
+const SURAHS="Al-Fatiha|Al-Baqarah|Ali 'Imran|An-Nisa|Al-Ma'idah|Al-An'am|Al-A'raf|Al-Anfal|At-Tawbah|Yunus|Hud|Yusuf|Ar-Ra'd|Ibrahim|Al-Hijr|An-Nahl|Al-Isra|Al-Kahf|Maryam|Ta-Ha|Al-Anbiya|Al-Hajj|Al-Mu'minun|An-Nur|Al-Furqan|Ash-Shu'ara|An-Naml|Al-Qasas|Al-'Ankabut|Ar-Rum|Luqman|As-Sajdah|Al-Ahzab|Saba|Fatir|Ya-Sin|As-Saffat|Sad|Az-Zumar|Ghafir|Fussilat|Ash-Shura|Az-Zukhruf|Ad-Dukhan|Al-Jathiyah|Al-Ahqaf|Muhammad|Al-Fath|Al-Hujurat|Qaf|Adh-Dhariyat|At-Tur|An-Najm|Al-Qamar|Ar-Rahman|Al-Waqi'ah|Al-Hadid|Al-Mujadila|Al-Hashr|Al-Mumtahanah|As-Saff|Al-Jumu'ah|Al-Munafiqun|At-Taghabun|At-Talaq|At-Tahrim|Al-Mulk|Al-Qalam|Al-Haqqah|Al-Ma'arij|Nuh|Al-Jinn|Al-Muzzammil|Al-Muddaththir|Al-Qiyamah|Al-Insan|Al-Mursalat|An-Naba|An-Nazi'at|'Abasa|At-Takwir|Al-Infitar|Al-Mutaffifin|Al-Inshiqaq|Al-Buruj|At-Tariq|Al-A'la|Al-Ghashiyah|Al-Fajr|Al-Balad|Ash-Shams|Al-Layl|Ad-Duha|Ash-Sharh|At-Tin|Al-'Alaq|Al-Qadr|Al-Bayyinah|Az-Zalzalah|Al-'Adiyat|Al-Qari'ah|At-Takathur|Al-'Asr|Al-Humazah|Al-Fil|Quraysh|Al-Ma'un|Al-Kawthar|Al-Kafirun|An-Nasr|Al-Masad|Al-Ikhlas|Al-Falaq|An-Nas".split('|');
+const SURAH_PAGE=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
+const JUZ_PAGE=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
+SURAHS.forEach((n,i)=>$('surah').add(new Option((i+1)+'. '+n,i+1)));
+JUZ_PAGE.forEach((_,i)=>$('juz').add(new Option('Juz '+(i+1),i+1)));
+let marks=[];
+// show the surah/juz of the current position
+function sync(){ const m=marks[Math.min(pos,marks.length-1)]; if(m){ $('surah').value=m.surah; $('juz').value=m.juz; } }
+// start reciting from word i; earlier words are shown
+function startAt(i){ pos=i; restart(); els.forEach((e,j)=>e.className=j<i?'w on':'w'); mark(); }
 let words=[], els=[], pos=0, page=1, listening=false, rec=null, base={}, loadId=0;
 const say=t=>$('status').firstChild.textContent=t+' ';
 
-async function load(n){
+async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
-  const id=++loadId; words=[]; els=[]; pos=0; base={}; $('page').textContent=''; say('Loading page…');
+  const id=++loadId; words=[]; els=[]; marks=[]; pos=0; base={}; $('page').textContent=''; say('Loading page…');
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&per_page=50&mushaf=2`);
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -96,9 +109,12 @@ async function load(n){
       lines.get(ln).append(s);
       if(w.char_type_name==='end'){s.className='w end';continue;}
       const i=words.length; words.push(norm(w.text_imlaei||w.text_uthmani||w.text)); els.push(s);
-      s.onclick=()=>{pos=i; restart(); els.forEach((e,j)=>e.className=j<i?'w on':'w'); mark();};
+      marks.push({key:v.verse_key,surah:+v.verse_key.split(':')[0],juz:v.juz_number});
+      s.onclick=()=>startAt(i);
     }
-    fit(); mark(); say('Tap a word to start from there.');
+    fit();
+    const t=target?marks.findIndex(target):-1; if(t>0) startAt(t); else mark();
+    say('Tap a word to start from there.');
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
 function fit(){
@@ -106,7 +122,7 @@ function fit(){
   let size=parseFloat(getComputedStyle(box).fontSize);
   while(size>10 && [...box.children].some(l=>l.scrollWidth>l.clientWidth+1)) box.style.fontSize=(--size)+'px';
 }
-function mark(){ els.forEach((e,i)=>e.classList.toggle('next',i===pos)); els[pos]?.scrollIntoView({block:'nearest'}); }
+function mark(){ sync(); els.forEach((e,i)=>e.classList.toggle('next',i===pos)); els[pos]?.scrollIntoView({block:'nearest'}); }
 function apply(res){
   if(res.pos<=pos) return;
   for(let i=pos;i<res.pos;i++) els[i].className='w on'+(res.missed.includes(i)?' miss':'');
@@ -138,6 +154,8 @@ $('nxt').onclick=()=>{restart();load(page+1)};
 $('num').onchange=e=>{restart();load(+e.target.value)};
 addEventListener('resize',fit);
 document.fonts?.ready.then(fit);
+$('surah').onchange=e=>{const s=+e.target.value; restart(); load(SURAH_PAGE[s-1],m=>m.key===s+':1');};
+$('juz').onchange=e=>{const j=+e.target.value; restart(); load(JUZ_PAGE[j-1],m=>m.juz===j);};
 load(1);
 </script>
 </body>
