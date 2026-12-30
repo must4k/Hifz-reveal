@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hifz Reveal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#14355f">
+<meta name="mobile-web-app-capable" content="yes">
 <script type="importmap">{"imports":{
 "@tilawa/core/web":"./lib/tilawa/web.js",
 "onnxruntime-web/all":"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.all.bundle.min.mjs"}}</script>
@@ -46,25 +50,45 @@ select{max-width:46vw}
 .tj .w.on .qalaqah{color:#dd0008}.tj .w.on .ghunnah{color:#ff7e1e}
 .tj .w.on .ikhafa,.tj .w.on .ikhafa_shafawi{color:#9400a8}.tj .w.on .iqlab{color:#1ab5e0}
 .tj .w.on .idgham_ghunnah,.tj .w.on .idgham_shafawi{color:#169777}.tj .w.on .idgham_wo_ghunnah,.tj .w.on .idgham_mutajanisayn,.tj .w.on .idgham_mutaqaribayn{color:#2b7d10}
+
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) 0 0}
+header{flex:none;flex-wrap:nowrap;padding:6px 8px}
+header select{flex:1;min-width:0;max-width:none;padding:8px 10px}
+#menubtn{padding:8px 14px}
+#menu{position:fixed;z-index:5;top:56px;right:8px;left:8px;max-width:420px;margin-left:auto;display:flex;flex-direction:column;gap:12px;padding:14px;background:var(--cream);border:2px solid var(--silver);border-radius:16px;box-shadow:0 10px 30px #12325e44}
+#menu[hidden]{display:none}
+#menu input[type=checkbox]{width:auto}
+#menu .row{display:flex;gap:8px;align-items:center;justify-content:center}
+#page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:space-between;margin:4px auto 8px;padding:8px 10px;font-size:min(5.6vw,28px)}
+#page>*{flex:none}
+.line{line-height:1.8;align-items:center}
+.line .w{line-height:1.6;margin:0}
+.head{margin:2px 0;line-height:1.7;font-size:14px}
+.bsm{line-height:1.7}
+footer{position:static;flex:none;padding:4px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+footer button{padding:8px 10px;font-size:14px}
+#mic{padding:9px 14px}
+footer{display:grid;grid-template-columns:auto auto auto;justify-content:center}
+#status{font-size:12px;grid-column:1/-1}
+footer button{white-space:nowrap}
 </style>
 </head>
 <body>
-<div class="brand"><h1>حِفْظ</h1><p>Hifz Reveal</p></div>
 <header>
   <select id="surah" aria-label="Go to surah"></select>
   <select id="juz" aria-label="Go to juz"></select>
+  <button id="menubtn" aria-label="Settings" aria-expanded="false">☰</button>
+</header>
+<div id="menu" hidden>
+  <div class="row"><button id="prev">‹ Prev</button><label>Page <input id="num" type="number" min="1" max="604" value="1"></label><button id="nxt">Next ›</button></div>
   <select id="tries" aria-label="Reveal the next word after wrong attempts">
     <option value="0">Auto-reveal: off</option>
     <option value="1">Reveal after 1 wrong try</option>
     <option value="3">Reveal after 3 wrong tries</option>
     <option value="5">Reveal after 5 wrong tries</option>
   </select>
-  <button id="prev">‹ Prev</button>
-  <label>Page <input id="num" type="number" min="1" max="604" value="1"></label>
-  <button id="nxt">Next ›</button>
-  <label><input type="checkbox" id="strict" checked style="width:auto"> Strict</label>
-</header>
-<div class="opts">
+  <label><input type="checkbox" id="strict" checked> Strict</label>
   <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
   <label><input type="checkbox" id="smart" checked> Tilawa listening (about 42 MB first time)</label>
   <label><input type="checkbox" id="pron" checked> Check harakat &amp; tajweed (beta)</label>
@@ -184,7 +208,7 @@ async function load(n,target){
 function fit(){
   const box=$('page'); box.style.fontSize='';
   let size=parseFloat(getComputedStyle(box).fontSize);
-  while(size>10 && [...box.children].some(l=>l.scrollWidth>l.clientWidth+1)) box.style.fontSize=(--size)+'px';
+  while(size>10 && (box.scrollHeight>box.clientHeight+1 || [...box.children].some(l=>l.scrollWidth>l.clientWidth+1))) box.style.fontSize=(--size)+'px';
 }
 function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur)); els[pos]?.scrollIntoView({block:'nearest'}); }
 function apply(res){
@@ -297,6 +321,9 @@ function startRec(){
 $('mic').onclick=()=>{ if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
 $('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('strict').onchange=()=>restart();
+const showMenu=open=>{ $('menu').hidden=!open; $('menubtn').setAttribute('aria-expanded',open); };
+$('menubtn').onclick=()=>showMenu($('menu').hidden);
+addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn')) showMenu(false); });
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
