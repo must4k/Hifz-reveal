@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hifz Reveal</title>
+<script type="importmap">{"imports":{
+"@tilawa/core/web":"https://cdn.jsdelivr.net/npm/@tilawa/core@3.1.0/dist/web.js",
+"onnxruntime-web/all":"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.all.bundle.min.mjs"}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" rel="stylesheet">
 <style>
 :root{--night:#0c3b2e;--deep:#072a20;--gold:#d4af61;--cream:#fbf5e3;--ink:#1f1a10;--bad:#b3261e}
@@ -32,6 +35,14 @@ select{max-width:46vw}
 .w.next{box-shadow:0 3px 0 var(--gold)}
 #status{width:100%;text-align:center;font-size:13px;opacity:.85}
 #heard{direction:rtl}
+.opts{display:flex;gap:4px 14px;justify-content:center;flex-wrap:wrap;padding:0 10px 6px;font-size:13px}
+.opts input{width:auto}
+.w.pron.on{text-decoration:underline wavy #d97706}
+.tj .w.on .ham_wasl,.tj .w.on .slnt,.tj .w.on .laam_shamsiyah{color:#999}
+.tj .w.on .madda_normal{color:#537fff}.tj .w.on .madda_permissible{color:#4050ff}.tj .w.on .madda_obligatory{color:#2144c1}.tj .w.on .madda_necessary{color:#000ebc}
+.tj .w.on .qalaqah{color:#dd0008}.tj .w.on .ghunnah{color:#ff7e1e}
+.tj .w.on .ikhafa,.tj .w.on .ikhafa_shafawi{color:#9400a8}.tj .w.on .iqlab{color:#1ab5e0}
+.tj .w.on .idgham_ghunnah,.tj .w.on .idgham_shafawi{color:#169777}.tj .w.on .idgham_wo_ghunnah,.tj .w.on .idgham_mutajanisayn,.tj .w.on .idgham_mutaqaribayn{color:#2b7d10}
 </style>
 </head>
 <body>
@@ -44,6 +55,11 @@ select{max-width:46vw}
   <button id="nxt">Next ›</button>
   <label><input type="checkbox" id="strict" style="width:auto"> Strict</label>
 </header>
+<div class="opts">
+  <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
+  <label><input type="checkbox" id="smart" checked> Tilawa listening (about 42 MB first time)</label>
+  <label><input type="checkbox" id="pron"> Check harakat &amp; tajweed (beta)</label>
+</div>
 <main id="page"></main>
 <footer>
   <div id="status">Tap a word to start from there. <span id="heard"></span></div>
@@ -95,7 +111,21 @@ const SURAH_PAGE=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,
 const JUZ_PAGE=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 SURAHS.forEach((n,i)=>$('surah').add(new Option((i+1)+'. '+n,i+1)));
 JUZ_PAGE.forEach((_,i)=>$('juz').add(new Option('Juz '+(i+1),i+1)));
-let marks=[];
+let marks=[], index=new Map();
+// split an ayah's tajweed markup into words, each a list of [text, rule]
+function tajweedWords(html){
+  const out=[]; let cur=[], rule='', end=false;
+  const push=()=>{ if(!cur.length) return;
+    const letters=cur.some(c=>/[\u0621-\u064A\u0671]/.test(c[0]));
+    if(!letters&&out.length) out[out.length-1].push([' ',''],...cur); else out.push(cur); cur=[]; };
+  for(const tok of (html||'').match(/<[^>]*>|[^<]+/g)||[]){
+    if(tok[0]==='<'){
+      if(/^<span[^>]*end/.test(tok)) end=true; else if(tok==='</span>') end=false;
+      else if(tok.startsWith('</')) rule=''; else rule=(tok.match(/class=["']?([a-z_]+)/)||[])[1]||'';
+    } else if(!end) tok.split(/(\s+)/).forEach(s=>{ if(/^\s+$/.test(s)) push(); else if(s) cur.push([s,rule]); });
+  }
+  push(); return out;
+}
 // show the surah/juz of the current position
 function sync(){ const m=marks[Math.min(pos,marks.length-1)]; if(m){ $('surah').value=m.surah; $('juz').value=m.juz; } }
 // start reciting from word i; everything stays hidden
@@ -106,13 +136,16 @@ const say=t=>$('status').firstChild.textContent=t+' ';
 
 async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
-  const id=++loadId; words=[]; els=[]; marks=[]; pos=from=0; base={}; $('page').textContent=''; say('Loading page…');
+  const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; $('page').textContent=''; say('Loading page…');
   try{
-    const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&per_page=50&mushaf=2`);
+    const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2`);
     if(!r.ok) throw new Error('HTTP '+r.status);
     const data=await r.json(); if(id!==loadId) return;
     const lines=new Map();
-    for(const v of data.verses) for(const w of v.words){
+    for(const v of data.verses){
+      const tj=tajweedWords(v.text_uthmani_tajweed), count=v.words.filter(w=>w.char_type_name!=='end').length;
+      let k=0;
+      for(const w of v.words){
       const s=document.createElement('span'); s.className='w';
       s.textContent=w.text_uthmani||w.text;
       const ln=w.line_number;
@@ -126,12 +159,17 @@ async function load(n,target){
       lines.get(ln).append(s);
       if(w.char_type_name==='end'){s.className='w end';continue;}
       const i=words.length; words.push(norm(w.text_imlaei||w.text_uthmani||w.text)); els.push(s);
-      marks.push({key:v.verse_key,surah:+v.verse_key.split(':')[0],juz:v.juz_number});
+      marks.push({key:v.verse_key,surah:su,ayah:ay,juz:v.juz_number});
+      index.set(v.verse_key+':'+(w.position||k+1),i);
+      if(tj.length===count){ s.textContent=''; for(const [text,rule] of tj[k]){ const c=document.createElement('span'); c.className=rule; c.textContent=text; s.append(c); } }
+      k++;
       s.onclick=()=>startAt(i);
+      }
     }
     fit();
     const t=target?marks.findIndex(target):-1; if(t>0) startAt(t); else mark();
     say('Tap a word to start from there.');
+    if(listening&&smart()) restart();
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
 function fit(){
@@ -142,11 +180,59 @@ function fit(){
 function mark(){ sync(); els.forEach((e,i)=>e.classList.toggle('next',i===pos)); els[pos]?.scrollIntoView({block:'nearest'}); }
 function apply(res){
   if(res.pos<=pos) return;
-  for(let i=pos;i<res.pos;i++) els[i].className='w on'+(res.missed.includes(i)?' miss':'');
+  for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
   pos=res.pos; mark();
   if(pos>=words.length) say('Page complete. Tap Next to continue.');
 }
-function restart(){ base={}; if(rec&&listening) rec.abort(); }
+const smart=()=>$('smart').checked;
+let tilawa=null, loading=null, mic=null, session=null, gen=0;
+const idle=()=>{ $('mic').textContent='🎙 Start reciting'; $('mic').classList.remove('live'); };
+const live=()=>{ $('mic').textContent='⏹ Stop'; $('mic').classList.add('live'); };
+function dropSession(){ gen++; const m=mic; mic=session=null; m?.stop().catch(()=>{}); }
+function restart(){ base={}; if(!listening) return; if(smart()){ dropSession(); if(words.length) startSmart(); } else rec?.abort(); }
+function pause(){ base={}; if(smart()) dropSession(); else if(listening) rec?.abort(); }
+function stopAll(){ listening=false; dropSession(); rec?.stop(); idle(); }
+
+async function startSmart(){
+  listening=true; live();
+  const my=++gen; let prepared;
+  try{
+    const lib=await (loading||=import('@tilawa/core/web').catch(e=>{loading=null;throw e;}));
+    if(my!==gen) return;
+    prepared=lib.prepareMicrophone();
+    if(!tilawa){
+      say('Downloading Tilawa (first time only)…');
+      tilawa=lib.createTilawa({telemetry:false,onProgress:p=>{ if(p.stage==='model') say('Downloading Tilawa '+Math.round(p.fraction*100)+'%'); }}).catch(e=>{tilawa=null;throw e;});
+    }
+    const engine=await tilawa;
+    if(my!==gen){ prepared.release(); return; }
+    const a=marks[Math.min(pos,marks.length-1)], z=marks[marks.length-1];
+    const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked});
+    s.subscribe(e=>{ if(my===gen) onTilawa(e); });
+    const m=await engine.listen(s,{prepared});
+    if(my!==gen){ m.stop().catch(()=>{}); return; }
+    mic=m; session=s; say('Listening…');
+  }catch(e){
+    prepared?.release();
+    if(my!==gen) return;
+    if(e.reason==='denied'){ stopAll(); say('Microphone blocked: allow it for this site.'); return; }
+    console.error(e); $('smart').checked=false; dropSession(); startRec();
+    say('Tilawa could not start, using basic listening.');
+  }
+}
+const at=r=>index.get(r.surah+':'+r.ayah+':'+r.word);
+const NAMES={wrong_word:'Different word',omitted_word:'Missed word',skipped_passage:'Skipped passage',added_word:'Extra word',short_vowel:'Check the harakah',long_vowel:'Check the long vowel',vowel_length:'Check vowel length',missing_shadda:'Check the shadda',madd_natural:'Check the madd',ghunna:'Check the ghunnah',qalqalah:'Check the qalqalah',tafkheem:'Check tafkheem'};
+function onTilawa(e){
+  if(e.type==='position'){
+    const w=e.state==='locked'&&e.observed[0]?.word; const i=w?at(w):undefined;
+    if(i!==undefined&&i>=pos&&i-pos<30) apply({pos:i+1,missed:[]});
+  } else if(e.type==='checker'){
+    const i=at(e.location); if(i===undefined) return;
+    const cls=['wrong_word','omitted_word','skipped_passage','added_word'].includes(e.errorClass)?'miss':'pron';
+    if(e.state==='confirmed'){ els[i].classList.add(cls); say(NAMES[e.errorClass]||'Check this word'); }
+    else if(e.state==='resolved') els[i].classList.remove(cls);
+  }
+}
 
 function startRec(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -161,18 +247,21 @@ function startRec(){
   };
   rec.onerror=e=>{ if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){listening=false;say('Microphone blocked: allow it for this site.');} else if(e.error==='network') say('Speech service needs internet.'); };
   rec.onend=()=>{ base={}; if(listening) setTimeout(()=>{ if(listening) try{startRec()}catch(_){ } },250); else { $('mic').textContent='🎙 Start reciting'; $('mic').classList.remove('live'); } };
-  rec.start(); listening=true; $('mic').classList.add('live'); $('mic').textContent='⏹ Stop'; say('Listening…');
+  rec.start(); listening=true; live(); say('Listening…');
 }
-$('mic').onclick=()=>{ if(listening){listening=false;rec.stop();say('Stopped.');} else startRec(); };
-$('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); restart(); } };
+$('mic').onclick=()=>{ if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
+$('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
+$('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
+$('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
+$('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
 $('reset').onclick=()=>{ pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
-$('prev').onclick=()=>{restart();load(page-1)};
-$('nxt').onclick=()=>{restart();load(page+1)};
-$('num').onchange=e=>{restart();load(+e.target.value)};
+$('prev').onclick=()=>{pause();load(page-1)};
+$('nxt').onclick=()=>{pause();load(page+1)};
+$('num').onchange=e=>{pause();load(+e.target.value)};
 addEventListener('resize',fit);
 document.fonts?.ready.then(fit);
-$('surah').onchange=e=>{const s=+e.target.value; restart(); load(SURAH_PAGE[s-1],m=>m.key===s+':1');};
-$('juz').onchange=e=>{const j=+e.target.value; restart(); load(JUZ_PAGE[j-1],m=>m.juz===j);};
+$('surah').onchange=e=>{const s=+e.target.value; pause(); load(SURAH_PAGE[s-1],m=>m.key===s+':1');};
+$('juz').onchange=e=>{const j=+e.target.value; pause(); load(JUZ_PAGE[j-1],m=>m.juz===j);};
 load(1);
 </script>
 </body>
