@@ -32,7 +32,7 @@ select{max-width:46vw}
 .w.on{color:var(--ink)}
 .w.end{color:#8a6a1f}
 .w.miss{color:var(--bad)}
-.w.next{box-shadow:0 3px 0 var(--gold)}
+.w.cur{background:#f0e4cf;box-shadow:0 0 0 4px #f0e4cf}
 #status{width:100%;text-align:center;font-size:13px;opacity:.85}
 #heard{direction:rtl}
 .opts{display:flex;gap:4px 14px;justify-content:center;flex-wrap:wrap;padding:0 10px 6px;font-size:13px}
@@ -177,12 +177,17 @@ function fit(){
   let size=parseFloat(getComputedStyle(box).fontSize);
   while(size>10 && [...box.children].some(l=>l.scrollWidth>l.clientWidth+1)) box.style.fontSize=(--size)+'px';
 }
-function mark(){ sync(); els.forEach((e,i)=>e.classList.toggle('next',i===pos)); els[pos]?.scrollIntoView({block:'nearest'}); }
+function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur)); els[pos]?.scrollIntoView({block:'nearest'}); }
 function apply(res){
   if(res.pos<=pos) return;
   for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
   pos=res.pos; mark();
-  if(pos>=words.length) say('Page complete. Tap Next to continue.');
+  if(pos>=words.length){
+    const id=loadId;
+    if(page>=604){ say('You have reached the end of the mushaf.'); return; }
+    say('Page complete. Turning the page…');
+    setTimeout(()=>{ if(id===loadId&&pos>=words.length){ pause(); load(page+1); } },1200);
+  }
 }
 const smart=()=>$('smart').checked;
 let tilawa=null, loading=null, mic=null, session=null, gen=0;
@@ -226,7 +231,7 @@ function onTilawa(e){
   if(e.type==='position'){
     const w=e.state==='locked'&&e.observed[0]?.word; const i=w?at(w):undefined;
     if(i!==undefined&&i>=pos&&i-pos<30){
-      const s=e.observed[0].support, need=$('strict').checked?0.75:0.6;
+      const s=e.observed[0].support, last=marks[i+1]?.key!==marks[i].key, need=last?0.4:$('strict').checked?0.75:0.6;
       const heard=!s||!s.length||s.matched/s.length>=need;
       apply({pos:heard?i+1:i,missed:[]});
     }
