@@ -6,14 +6,14 @@
 <title>Hifz Reveal</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#14355f">
+<meta name="theme-color" content="#456078">
 <meta name="mobile-web-app-capable" content="yes">
 <script type="importmap">{"imports":{
 "@tilawa/core/web":"./lib/tilawa/web.js",
 "onnxruntime-web/all":"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.all.bundle.min.mjs"}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" rel="stylesheet">
 <style>
-:root{--night:#14355f;--deep:#0b2344;--mid:#3f5f8c;--silver:#a9b6c8;--bg:#e7ecf4;--cream:#f6f8fc;--paper:#fdfeff;--hl:#dbe6f6;--m1:#dfe6f0;--ink:#1f1a10;--bad:#b3261e;--tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%238fa0ba' stroke-opacity='.3'%3E%3Cpath d='M16 16h24v24H16zM28 11l17 17-17 17-17-17zM0 28h11M45 28h11M28 0v11M28 45v11'/%3E%3C/svg%3E")}
+:root{--night:#456078;--deep:#2a3d50;--mid:#6b6055;--silver:#b9ae9f;--bg:#e9e5de;--cream:#f7f5f1;--paper:#fdfcfa;--hl:#dbe4ec;--m1:color-mix(in srgb,#b9ae9f 35%,#fff);--ink:#1f1a10;--bad:#b3261e;--tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%23b9ae9f' stroke-opacity='.3'%3E%3Cpath d='M16 16h24v24H16zM28 11l17 17-17 17-17-17zM0 28h11M45 28h11M28 0v11M28 45v11'/%3E%3C/svg%3E")}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg) var(--tile);color:var(--night);font:15px system-ui,sans-serif;padding-bottom:150px}
 .brand{text-align:center;padding:16px 10px 4px}
@@ -692,7 +692,10 @@ function theme(i){
   document.querySelector('meta[name=theme-color]').content='#'+night;
 }
 THEMES.forEach((x,i)=>$('theme').add(new Option('Theme: '+x[0],i)));
-try{ const i=+localStorage.getItem('hifz.theme'); if(THEMES[i]){ $('theme').value=i; theme(i); } }catch(e){}
+const DEFAULT_THEME=7; // Dusty blue & stone, unless another has been chosen
+let chosen=DEFAULT_THEME;
+try{ const saved=localStorage.getItem('hifz.theme'); if(saved!==null&&THEMES[+saved]) chosen=+saved; }catch(e){}
+$('theme').value=chosen; theme(chosen);
 $('theme').onchange=()=>{ const i=+$('theme').value; theme(i); try{ localStorage.setItem('hifz.theme',i); }catch(e){} };
 showMode(); route();
 </script>
