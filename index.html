@@ -34,7 +34,7 @@ select{max-width:46vw}
 .head{margin:8px 0;padding:2px;text-align:center;direction:ltr;font:600 16px Georgia,serif;color:var(--cream);background:var(--night) var(--tile);border:2px solid var(--silver);border-radius:30px;line-height:2.2}
 .bsm{text-align:center;line-height:2.3;color:var(--night)}
 .w{cursor:pointer;color:transparent;border-radius:6px;transition:color .4s}
-.w.on{color:var(--ink)}
+.w.on,.w.heard{color:var(--ink)}
 .w.end{padding:0 8px;color:var(--mid)}
 .w.miss{color:var(--bad)}
 .line .w{line-height:1.85;margin:.22em 0;padding:0 3px}
@@ -45,11 +45,11 @@ select{max-width:46vw}
 .opts input{width:auto}
 .w.pron.on{color:var(--bad);text-decoration:underline wavy var(--bad)}
 .line .w.miss.on span,.line .w.pron.on span{color:var(--bad)}
-.tj :is(.w.on,.peek .w) .ham_wasl,.tj :is(.w.on,.peek .w) .slnt,.tj :is(.w.on,.peek .w) .laam_shamsiyah{color:#999}
-.tj :is(.w.on,.peek .w) .madda_normal{color:#537fff}.tj :is(.w.on,.peek .w) .madda_permissible{color:#4050ff}.tj :is(.w.on,.peek .w) .madda_obligatory{color:#2144c1}.tj :is(.w.on,.peek .w) .madda_necessary{color:#000ebc}
-.tj :is(.w.on,.peek .w) .qalaqah{color:#dd0008}.tj :is(.w.on,.peek .w) .ghunnah{color:#ff7e1e}
-.tj :is(.w.on,.peek .w) .ikhafa,.tj :is(.w.on,.peek .w) .ikhafa_shafawi{color:#9400a8}.tj :is(.w.on,.peek .w) .iqlab{color:#1ab5e0}
-.tj :is(.w.on,.peek .w) .idgham_ghunnah,.tj :is(.w.on,.peek .w) .idgham_shafawi{color:#169777}.tj :is(.w.on,.peek .w) .idgham_wo_ghunnah,.tj :is(.w.on,.peek .w) .idgham_mutajanisayn,.tj :is(.w.on,.peek .w) .idgham_mutaqaribayn{color:#2b7d10}
+.tj :is(.w.on,.w.heard,.peek .w) .ham_wasl,.tj :is(.w.on,.w.heard,.peek .w) .slnt,.tj :is(.w.on,.w.heard,.peek .w) .laam_shamsiyah{color:#999}
+.tj :is(.w.on,.w.heard,.peek .w) .madda_normal{color:#537fff}.tj :is(.w.on,.w.heard,.peek .w) .madda_permissible{color:#4050ff}.tj :is(.w.on,.w.heard,.peek .w) .madda_obligatory{color:#2144c1}.tj :is(.w.on,.w.heard,.peek .w) .madda_necessary{color:#000ebc}
+.tj :is(.w.on,.w.heard,.peek .w) .qalaqah{color:#dd0008}.tj :is(.w.on,.w.heard,.peek .w) .ghunnah{color:#ff7e1e}
+.tj :is(.w.on,.w.heard,.peek .w) .ikhafa,.tj :is(.w.on,.w.heard,.peek .w) .ikhafa_shafawi{color:#9400a8}.tj :is(.w.on,.w.heard,.peek .w) .iqlab{color:#1ab5e0}
+.tj :is(.w.on,.w.heard,.peek .w) .idgham_ghunnah,.tj :is(.w.on,.w.heard,.peek .w) .idgham_shafawi{color:#169777}.tj :is(.w.on,.w.heard,.peek .w) .idgham_wo_ghunnah,.tj :is(.w.on,.w.heard,.peek .w) .idgham_mutajanisayn,.tj :is(.w.on,.w.heard,.peek .w) .idgham_mutaqaribayn{color:#2b7d10}
 
 html,body{height:100%}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) 0 0}
@@ -79,7 +79,7 @@ footer button{white-space:nowrap}
 .tr{direction:ltr;text-align:left;font:15px/1.5 system-ui,sans-serif;color:var(--night);padding:4px 2px 0}
 .ayah .tr{display:none}
 /* only once every word is unveiled and none is marked red */
-.ayah:not(:has(.w:not(.end):not(.on),.w.miss,.w.pron)) .tr{display:block}
+.ayah:not(:has(.w:not(.end):not(.on,.heard),.w.miss,.w.pron)) .tr{display:block}
 .ayah .w.miss.on span,.ayah .w.pron.on span{color:var(--bad)}
 #page{width:calc(100% - 24px);margin:10px auto 12px;border:1px solid var(--night);outline:none;box-shadow:0 0 0 4px var(--paper),0 0 0 7px var(--silver)}
 .ayah.checking .tr{display:none!important}
@@ -259,7 +259,7 @@ async function getVerses(url){
 async function load(n,target,ch){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
   chapter=ch||surahAt(page); if(ayahView()&&!target) page=SURAH_PAGE[chapter-1];
-  const id=++loadId; unpeek(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
+  const id=++loadId; stopAudio(); unpeek(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
   try{
     const query=`?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2${ayahView()?'&translations='+$('translation').value:''}`;
     const by=ayahView()?'by_chapter/'+chapter:'by_page/'+page;
@@ -394,7 +394,7 @@ function level(db){
 }
 // tapping an ayah number hides just that ayah and listens from its start
 function repeatAyah(key){
-  cancelJudge();
+  stopAudio(); unheard(); cancelJudge();
   const first=marks.findIndex(m=>m.key===key); if(first<0) return;
   els.forEach((e,i)=>{ if(marks[i].key===key) e.className=e.classList.contains('noted')?'w noted':'w'; });
   pos=first; from=Math.min(from,first); triesAt=-1; restart(); mark();
@@ -464,10 +464,11 @@ function startRec(){
     }
   };
   rec.onerror=e=>{ if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){listening=false;say('Microphone blocked: allow it for this site.');} else if(e.error==='network') say('Speech service needs internet.'); };
-  rec.onend=()=>{ base={}; if(listening) setTimeout(()=>{ if(listening) try{startRec()}catch(_){ } },250); else { $('mic').textContent='🎙 Start reciting'; $('mic').classList.remove('live'); } };
+  rec.onend=()=>{ base={}; if(listening) setTimeout(()=>{ if(listening) try{startRec()}catch(_){ } },250); else if(!audio) idle(); };
   rec.start(); listening=true; live(); say('Listening…');
 }
-$('mic').onclick=()=>{ unpeek(); stopAudio(); if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
+$('mic').onclick=()=>{ if(audio){ stopAudio(); say('Stopped.'); return; }
+  unpeek(); unheard(); if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
 $('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('strict').onchange=()=>restart();
 const showMenu=open=>{
@@ -522,18 +523,50 @@ for(const id of ['reciter','sreciter']){
   $(id).onchange=e=>{ $('reciter').value=$('sreciter').value=e.target.value; store.set('reciter',e.target.value); stopAudio(); };
 }
 let audio=null, picked=null;
-function stopAudio(){ if(audio){ audio.onended=audio.onerror=null; audio.pause(); audio=null; } }
+let follow=null;
+function stopAudio(){
+  clearInterval(follow);
+  if(!audio) return;
+  audio.onended=audio.onerror=null; audio.pause(); audio=null;
+  if(!listening) idle();
+  const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur));
+}
+const unheard=()=>els.forEach(e=>e.classList.remove('heard'));
 function play(url,next){
   stopAudio(); if(listening){ stopAll(); say('Stopped listening to play audio.'); }  // the mic would hear the reciter
-  audio=new Audio(url); audio.onended=()=>next?.();
-  audio.onerror=()=>say('Could not play that audio.');
-  audio.play().catch(()=>say('Could not play that audio.'));
+  audio=new Audio(url); $('mic').textContent='⏹ Stop audio';
+  const failed=()=>{ stopAudio(); say('Could not play that audio.'); };
+  audio.onended=()=>next?next():stopAudio();
+  audio.onerror=failed;
+  const a=audio; a.play().catch(()=>{ if(a===audio) failed(); });
 }
-// ayah after ayah, to the end of this page
+// the audio files have no word timings, so share each ayah's length out by letters
+const weight=text=>(text.match(/[\u0621-\u064A\u0671\u0670]/g)||[]).length+3*(text.match(/\u0653/g)||[]).length||1;
+function reveal(list){
+  let shown=0;
+  const total=list.reduce((sum,i)=>sum+weight(els[i].textContent),0);
+  const show=share=>{
+    let before=0;
+    for(let k=0;k<list.length&&before<=share*total;k++){
+      const e=els[list[k]]; before+=weight(e.textContent);
+      if(k<shown) continue;
+      shown=k+1; e.classList.add('heard');
+      els.forEach(x=>x.classList.toggle('cur',x===e));
+      e.scrollIntoView({block:ayahView()?'center':'nearest',behavior:'smooth'});
+    }
+  };
+  follow=setInterval(()=>{ if(audio&&audio.currentTime>0&&audio.duration>0) show(audio.currentTime/audio.duration); },80);
+  return ()=>show(1);
+}
+// ayah after ayah, to the end of this page or surah
 function playFrom(key){
   const keys=[...new Set(marks.map(m=>m.key))]; let n=keys.indexOf(key);
-  const one=()=>{ const [s,a]=keys[n].split(':'); play('https://everyayah.com/data/'+$('reciter').value+'/'+s.padStart(3,'0')+a.padStart(3,'0')+'.mp3',()=>{ if(++n<keys.length) one(); }); };
-  if(n>=0) one();
+  const one=()=>{
+    const [s,a]=keys[n].split(':'); let finish;
+    play('https://everyayah.com/data/'+$('reciter').value+'/'+s.padStart(3,'0')+a.padStart(3,'0')+'.mp3',()=>{ finish(); if(++n<keys.length) one(); else stopAudio(); });
+    finish=reveal(marks.flatMap((m,i)=>m.key===keys[n]?[i]:[]));
+  };
+  unheard(); if(n>=0) one();
 }
 function decorate(){
   const miss=store.get('mistakes',[]), books=store.get('bookmarks',[]).map(b=>b.key);
@@ -574,7 +607,10 @@ async function openSheet(el){
 const closeSheet=()=>{ $('sheet').hidden=true; stopAudio(); };
 $('sclose').onclick=closeSheet;
 $('sheet').onclick=e=>{ if(e.target===$('sheet')) closeSheet(); };
-$('shear').onclick=()=>play('https://audio.qurancdn.com/'+picked.audio);
+$('shear').onclick=()=>{
+  play('https://audio.qurancdn.com/'+picked.audio);
+  els.find(e=>e.dataset.id===picked.id)?.classList.add('heard');
+};
 $('sfrom').onclick=()=>{ $('sheet').hidden=true; playFrom(picked.key); };
 $('sbook').onclick=()=>{
   const list=store.get('bookmarks',[]), rest=list.filter(b=>b.key!==picked.key);
