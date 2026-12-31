@@ -100,17 +100,42 @@ footer button{white-space:nowrap}
 #smiss{color:var(--bad);border-color:var(--bad)}
 .card h3{margin:6px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
 .card p{margin:4px 0;line-height:1.5}
+#back{flex:none;padding:8px 14px;font-size:20px;line-height:1}
+#modes{flex:none;display:flex;justify-content:center;padding:0 8px}
+#modes button{flex:1;max-width:200px;padding:6px;border-radius:0}
+#modes button:first-child{border-radius:22px 0 0 22px}
+#modes button:last-child{border-radius:0 22px 22px 0}
+#modes button.on{background:#14355f;color:#fff;border-color:#14355f}
+#home{position:fixed;inset:0;z-index:8;overflow:auto;background:#e7ecf4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%238fa0ba' stroke-opacity='.3'%3E%3Cpath d='M16 16h24v24H16zM28 11l17 17-17 17-17-17zM0 28h11M45 28h11M28 0v11M28 45v11'/%3E%3C/svg%3E");padding:env(safe-area-inset-top) 12px 24px}
+#home[hidden]{display:none}
+.hero{max-width:560px;margin:12px auto;text-align:center;background:#14355f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%238fa0ba' stroke-opacity='.3'%3E%3Cpath d='M16 16h24v24H16zM28 11l17 17-17 17-17-17zM0 28h11M45 28h11M28 0v11M28 45v11'/%3E%3C/svg%3E");border:2px solid #a9b6c8;border-radius:22px;color:#fff;padding:10px 14px 14px}
+.hero h1{margin:0;font:400 34px 'Amiri Quran',serif;line-height:1.9}
+.hero p{margin:0 0 10px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
+#find{width:100%;background:#fdfeff;color:#14355f}
+#list{list-style:none;max-width:560px;margin:0 auto;padding:0;display:flex;flex-direction:column;gap:8px}
+#list button{width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:#fdfeff;border-radius:16px;padding:8px 14px}
+#list .no{flex:none;width:34px;height:34px;display:grid;place-items:center;background:#14355f;color:#fff;border-radius:8px;font-size:13px}
+#list .en{flex:1}
+#list .en small{display:block;opacity:.65}
+#list .ar{font:22px 'Amiri Quran',serif;line-height:2;display:block;padding:0}
+#list li[hidden]{display:none}
 </style>
 </head>
 <body>
+<div id="home" hidden>
+  <div class="hero"><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Search surah name or number" aria-label="Search surahs"></div>
+  <ol id="list"></ol>
+</div>
 <header>
+  <button id="back" aria-label="All surahs">‹</button>
   <select id="surah" aria-label="Go to surah"></select>
   <select id="juz" aria-label="Go to juz"></select>
   <button id="menubtn" aria-label="Settings" aria-expanded="false">☰</button>
 </header>
+<div id="modes"><button data-v="page">Full page</button><button data-v="ayah">Ayah by ayah</button></div>
 <div id="menu" hidden>
   <div class="row"><button id="prev">‹ Prev</button><label>Page <input id="num" type="number" min="1" max="604" value="1"></label><button id="nxt">Next ›</button></div>
-  <select id="view" aria-label="View">
+  <select id="view" aria-label="View" hidden>
     <option value="page">View: full page</option>
     <option value="ayah">View: ayah by ayah with translation</option>
   </select>
@@ -535,7 +560,36 @@ $('page').addEventListener('click',e=>{ if(held){ e.stopPropagation(); held=fals
 document.addEventListener('pointerdown',()=>{ held=false; },true);
 $('page').addEventListener('contextmenu',e=>e.preventDefault());
 
-load(1);
+// ---- landing page: the list of surahs
+const items=SURAHS.map((name,i)=>{
+  const li=document.createElement('li'), b=document.createElement('button');
+  const part=(c,text)=>{ const s=document.createElement('span'); s.className=c; s.textContent=text; b.append(s); return s; };
+  part('no',i+1); const en=part('en',name); part('ar','');
+  const small=document.createElement('small'); small.textContent='Page '+SURAH_PAGE[i]; en.append(small);
+  b.onclick=()=>{ fromList=true; location.hash='s'+(i+1); };
+  li.append(b); $('list').append(li); return li;
+});
+// Arabic names and ayah counts; the list still works without them
+fetch('https://api.quran.com/api/v4/chapters').then(r=>r.json()).then(d=>d.chapters.forEach(c=>{
+  const li=items[c.id-1]; li.querySelector('.ar').textContent=c.name_arabic;
+  li.querySelector('small').textContent=c.verses_count+' ayahs · Page '+SURAH_PAGE[c.id-1];
+})).catch(()=>{});
+const simple=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
+$('find').oninput=e=>{ const q=simple(e.target.value); items.forEach((li,i)=>li.hidden=!!q&&!(simple(SURAHS[i]).includes(q)||String(i+1)===q)); };
+const showMode=()=>document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===$('view').value));
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{ if($('view').value===b.dataset.v) return; $('view').value=b.dataset.v; showMode(); $('view').onchange(); });
+$('translation').addEventListener('change',showMode);
+// the address ends in #s18 inside a surah, so the phone's back button returns to the list
+let fromList=false;
+function route(){
+  const s=+(location.hash.match(/^#s(\d+)$/)||[])[1];
+  stopAll(); stopAudio(); $('sheet').hidden=true; showMenu(false);
+  if(s>=1&&s<=114){ $('home').hidden=true; load(SURAH_PAGE[s-1],m=>m.key===s+':1'); }
+  else { cancelJudge(); $('home').hidden=false; }
+}
+$('back').onclick=()=>{ if(fromList) history.back(); else location.hash=''; };
+addEventListener('hashchange',route);
+showMode(); route();
 </script>
 </body>
 </html>
