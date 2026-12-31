@@ -119,11 +119,15 @@ footer button{white-space:nowrap}
 #list .en small{display:block;opacity:.65}
 #list .ar{font:22px 'Amiri Quran',serif;line-height:2;display:block;padding:0}
 #list li[hidden]{display:none}
+.hero{position:relative}
+#homemenu{position:absolute;top:10px;right:10px;padding:8px 14px}
+#menu{z-index:9;max-height:calc(100dvh - 72px);overflow:auto}
+#menu>*{flex:none}
 </style>
 </head>
 <body>
 <div id="home" hidden>
-  <div class="hero"><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Search surah name or number" aria-label="Search surahs"></div>
+  <div class="hero"><button id="homemenu" aria-label="Menu" aria-expanded="false">☰</button><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Search surah name or number" aria-label="Search surahs"></div>
   <ol id="list"></ol>
 </div>
 <header>
@@ -466,9 +470,16 @@ function startRec(){
 $('mic').onclick=()=>{ unpeek(); stopAudio(); if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
 $('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('strict').onchange=()=>restart();
-const showMenu=open=>{ $('menu').hidden=!open; $('menubtn').setAttribute('aria-expanded',open); };
+const showMenu=open=>{
+  $('menu').hidden=!open;
+  // page turning only makes sense inside a surah
+  $('menu').querySelector('.row').style.display=$('home').hidden?'':'none';
+  $('menu').style.top=$('home').hidden?'':'68px';
+  for(const id of ['menubtn','homemenu']) $(id).setAttribute('aria-expanded',open);
+};
+$('homemenu').onclick=()=>showMenu($('menu').hidden);
 $('menubtn').onclick=()=>showMenu($('menu').hidden);
-addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn')) showMenu(false); });
+addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn,#homemenu')) showMenu(false); });
 function redraw(){
   const cur=marks[Math.min(pos,marks.length-1)]; pause();
   if(!cur) return load(page);
@@ -476,7 +487,7 @@ function redraw(){
   load(cur.page,(m,i,all)=>i===all.findIndex(x=>x.key===cur.key)+offset,cur.surah);
 }
 $('view').onchange=()=>{ showMenu(false); redraw(); };
-$('translation').onchange=()=>{ $('view').value='ayah'; showMenu(false); redraw(); };
+$('translation').onchange=()=>{ if(!$('home').hidden) return; $('view').value='ayah'; showMenu(false); redraw(); };
 $('gate').onchange=()=>{ cancelJudge(); restart(); };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
@@ -534,7 +545,11 @@ function listBookmarks(){
   box.add(new Option(list.length?'Go to a bookmark…':'No bookmarks yet',''));
   list.forEach(b=>{ const [s,a]=b.key.split(':'); box.add(new Option(SURAHS[s-1]+' : '+a,b.key)); });
 }
-$('bookmarks').onchange=e=>{ const b=store.get('bookmarks',[]).find(b=>b.key===e.target.value); e.target.value=''; if(!b) return; showMenu(false); pause(); load(b.page,m=>m.key===b.key,+b.key.split(':')[0]); };
+$('bookmarks').onchange=e=>{ const b=store.get('bookmarks',[]).find(b=>b.key===e.target.value); e.target.value=''; if(!b) return; showMenu(false); pause();
+  // from the surah list, open the reader first; route() then goes to the bookmark
+  if(!$('home').hidden){ wanted=b; fromList=true; location.hash='s'+b.key.split(':')[0]; return; }
+  load(b.page,m=>m.key===b.key,+b.key.split(':')[0]); };
+let wanted=null;
 listBookmarks();
 function labels(){
   $('sbook').textContent=store.get('bookmarks',[]).some(b=>b.key===picked.key)?'★ Bookmarked':'☆ Bookmark';
@@ -611,7 +626,10 @@ let fromList=false;
 function route(){
   const s=+(location.hash.match(/^#s(\d+)$/)||[])[1];
   stopAll(); stopAudio(); $('sheet').hidden=true; showMenu(false);
-  if(s>=1&&s<=114){ $('home').hidden=true; load(SURAH_PAGE[s-1],m=>m.key===s+':1',s); }
+  if(s>=1&&s<=114){
+    $('home').hidden=true;
+    const b=wanted; wanted=null; const key=b?b.key:s+':1';
+    load(b?b.page:SURAH_PAGE[s-1],m=>m.key===key,s); }
   else { cancelJudge(); $('home').hidden=false; }
 }
 $('back').onclick=()=>{ if(fromList) history.back(); else location.hash=''; };
