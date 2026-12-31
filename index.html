@@ -81,6 +81,8 @@ footer button{white-space:nowrap}
 /* only once every word is unveiled and none is marked red */
 .ayah:not(:has(.w:not(.end):not(.on),.w.miss,.w.pron)) .tr{display:block}
 .ayah .w.miss.on span,.ayah .w.pron.on span{color:var(--bad)}
+#page{width:calc(100% - 24px);margin:10px auto 12px;border:1px solid #14355f;outline:none;box-shadow:0 0 0 4px #fdfeff,0 0 0 7px #a9b6c8}
+.ayah.checking .tr{display:none!important}
 </style>
 </head>
 <body>
@@ -109,6 +111,7 @@ footer button{white-space:nowrap}
     <option value="5">Reveal after 5 wrong tries</option>
   </select>
   <label><input type="checkbox" id="strict" checked> Strict</label>
+  <label><input type="checkbox" id="gate" checked> Ayah view: pass each ayah to move on</label>
   <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
   <label><input type="checkbox" id="smart" checked> Tilawa listening (about 42 MB first time)</label>
   <label><input type="checkbox" id="pron" checked> Check harakat &amp; tajweed (beta)</label>
@@ -183,13 +186,13 @@ function tajweedWords(html){
 function sync(){ const m=marks[Math.min(pos,marks.length-1)]; if(m){ $('surah').value=m.surah; $('juz').value=m.juz; } }
 // start reciting from word i; everything stays hidden
 let from=0;
-function startAt(i){ from=pos=i; restart(); els.forEach(e=>e.className='w'); mark(); }
+function startAt(i){ cancelJudge(); from=pos=i; restart(); els.forEach(e=>e.className='w'); mark(); }
 let words=[], els=[], pos=0, page=1, listening=false, rec=null, base={}, loadId=0;
 const say=t=>$('status').firstChild.textContent=t+' ';
 
 async function load(n,target){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
-  const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; $('page').textContent=''; say('Loading page…');
+  const id=++loadId; words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_page/${page}?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2${ayahView()?'&translations='+$('translation').value:''}`);
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -251,10 +254,7 @@ function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.clas
   const done=pos>0&&marks[pos]&&marks[pos-1].key!==marks[pos].key&&a.previousElementSibling?.querySelector?.('.tr');
   if(done&&done.offsetParent){ done.scrollIntoView({block:'center',behavior:'smooth'}); return; }
   (tall?el:a).scrollIntoView({block:'center',behavior:'smooth'}); }
-function apply(res){
-  if(res.pos<=pos) return;
-  for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
-  pos=res.pos; mark();
+function turnIfDone(){
   if(pos>=words.length){
     const id=loadId;
     if(page>=604){ say('You have reached the end of the mushaf.'); return; }
@@ -264,6 +264,36 @@ function apply(res){
       pause(); load(page+1); },$('pron').checked?2500:1200);
   }
 }
+// ayah view: stay on an ayah until it has been recited with nothing red
+let judging=false, judgeId=0;
+const gated=()=>ayahView()&&$('gate').checked;
+const ayahEnd=key=>marks.reduce((end,m,i)=>m.key===key?i+1:end,0);
+function cancelJudge(){ judgeId++; judging=false; document.querySelectorAll('.checking').forEach(e=>e.classList.remove('checking')); }
+function judge(key){
+  const id=++judgeId, box=els[ayahEnd(key)-1].closest('.ayah'), n=key.split(':')[1];
+  judging=true; box.classList.add('checking'); say('Checking ayah '+n+'…');
+  // let the last word finish, then close the listening session so every verdict is in
+  setTimeout(async()=>{
+    if(id!==judgeId) return;
+    if(mic){ const m=mic; mic=session=null; await m.stop().catch(()=>{}); }
+    if(id!==judgeId) return;
+    if(marks.some((m,i)=>m.key===key&&els[i].matches('.miss,.pron'))){
+      say('Not quite. Check the red words, then say ayah '+n+' again.');
+      setTimeout(()=>{ if(id===judgeId) repeatAyah(key); },3000);
+      return;
+    }
+    judging=false; box.classList.remove('checking'); say('Correct.'); turnIfDone(); mark();
+    if(listening&&pos<words.length) restart();
+  },1800);
+}
+function apply(res){
+  if(judging||res.pos<=pos) return;
+  const key=marks[pos].key, end=ayahEnd(key), hold=gated()&&res.pos>=end;
+  if(hold) res={pos:end,missed:res.missed};
+  for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
+  pos=res.pos; mark();
+  if(hold) judge(key); else turnIfDone();
+}
 const smart=()=>$('smart').checked;
 let tilawa=null, loading=null, mic=null, session=null, gen=0;
 const idle=()=>{ $('mic').textContent='🎙 Start reciting'; $('mic').classList.remove('live'); };
@@ -272,7 +302,7 @@ function dropSession(){ gen++; burst=null; const m=mic; mic=session=null; m?.sto
 // a wrong try = some speech, then a pause, with no new word unveiled
 let tries=0, triesAt=-1, floor=-60, burst=null;
 function failedTry(){
-  const n=+$('tries').value; if(!n||pos>=words.length) return;
+  const n=+$('tries').value; if(judging||!n||pos>=words.length) return;
   if(triesAt!==pos){ triesAt=pos; tries=0; }
   if(++tries<n){ say('Not quite ('+tries+' of '+n+')'); return; }
   tries=0; apply({pos:pos+1,missed:[pos]});
@@ -288,6 +318,7 @@ function level(db){
 }
 // tapping an ayah number hides just that ayah and listens from its start
 function repeatAyah(key){
+  cancelJudge();
   const first=marks.findIndex(m=>m.key===key); if(first<0) return;
   els.forEach((e,i)=>{ if(marks[i].key===key) e.className='w'; });
   pos=first; from=Math.min(from,first); triesAt=-1; restart(); mark();
@@ -310,7 +341,7 @@ async function startSmart(){
     }
     const engine=await tilawa;
     if(my!==gen){ prepared.release(); return; }
-    const a=marks[Math.min(pos,marks.length-1)], z=marks[marks.length-1];
+    const a=marks[Math.min(pos,marks.length-1)], z=gated()?marks[ayahEnd(a.key)-1]:marks[marks.length-1];
     const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked,minConfidence:$('strict').checked?0.45:0.6});
     s.subscribe(e=>{ if(my===gen) onTilawa(e); });
     const m=await engine.listen(s,{prepared,onLevel:db=>{ if(my===gen) level(db); }});
@@ -367,11 +398,12 @@ addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn')) show
 function redraw(){ const keep=pos; pause(); load(page,keep?(m,i)=>i===keep:undefined); }
 $('view').onchange=()=>{ showMenu(false); redraw(); };
 $('translation').onchange=()=>{ $('view').value='ayah'; showMenu(false); redraw(); };
+$('gate').onchange=()=>{ cancelJudge(); restart(); };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
 $('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
-$('reset').onclick=()=>{ triesAt=-1; pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
+$('reset').onclick=()=>{ cancelJudge(); triesAt=-1; pos=from; els.forEach(e=>e.className='w'); restart(); mark(); };
 $('prev').onclick=()=>{pause();load(page-1)};
 $('nxt').onclick=()=>{pause();load(page+1)};
 $('num').onchange=e=>{pause();load(+e.target.value)};
