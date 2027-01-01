@@ -86,7 +86,7 @@ footer button{white-space:nowrap}
 .peek .w:not(.miss,.pron){color:var(--ink)}
 #reset{display:flex;align-items:center}
 #reset.open .slash{display:none}
-#page{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#page{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .line .w.noted,.ayah .w.noted{text-decoration:underline dotted var(--bad) 3px}
 .w.end.marked{background:var(--hl);border-radius:8px}
 #sheet{position:fixed;inset:0;z-index:10;background:var(--deep)66;display:flex;align-items:flex-end}
@@ -678,6 +678,16 @@ $('page').addEventListener('pointermove',e=>{ if(at0&&Math.hypot(e.clientX-at0[0
 for(const n of ['pointerup','pointercancel','pointerleave']) $('page').addEventListener(n,letGo);
 // the tap that ends a long press must not also move the starting word
 $('page').addEventListener('click',e=>{ if(held){ e.stopPropagation(); held=false; } },true);
+// swipe to turn, right to left like a printed mushaf: drag to the right for the next one
+let swipe=null;
+$('page').addEventListener('touchstart',e=>{ const p=e.touches[0]; swipe=e.touches.length===1?[p.clientX,p.clientY]:null; },{passive:true});
+$('page').addEventListener('touchend',e=>{
+  if(!swipe||held) return;
+  const dx=e.changedTouches[0].clientX-swipe[0], dy=e.changedTouches[0].clientY-swipe[1]; swipe=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<1.5*Math.abs(dy)) return;
+  const d=dx>0?1:-1, at=ayahView()?chapter:page, last=ayahView()?114:604;
+  if(at+d>=1&&at+d<=last){ pause(); step(d); }
+},{passive:true});
 // any new touch is a new tap
 document.addEventListener('pointerdown',()=>{ held=false; },true);
 $('page').addEventListener('contextmenu',e=>e.preventDefault());
