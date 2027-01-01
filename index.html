@@ -128,14 +128,24 @@ footer button{white-space:nowrap}
 .g{transition:opacity .4s}
 .qcf4 .w:not(.on,.heard,.miss,.end) .g{opacity:0}
 .qcf4.peek .w .g{opacity:1}
+.peek .ayah .tr{display:block}
+.head.ptop{background:none;color:var(--night);border-width:0 0 2px;border-radius:0;font-size:12px}
+.top button{padding:7px 10px;font-size:14px;white-space:nowrap}
+#stitle{flex:1;min-width:0;font-size:15px}
+#sword{display:block;text-align:center}
+#smiss .bang{display:inline-block;width:1.15em;height:1.15em;line-height:1.1em;border:1.5px solid var(--bad);border-radius:50%;font-weight:700;text-align:center}
+#smiss.marked{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+#smiss.marked .bang{background:var(--bad);color:#fff}
 .qcf4 .w:is(.miss,.pron){background:color-mix(in srgb,var(--bad) 22%,transparent)}
 .indopak .w{font-family:'IndoPak','Amiri Quran',serif}
 .indopak .w.end{font-family:'Amiri Quran',serif}
+#jump{width:100%;margin:8px 0;font-weight:700}
+#jump[hidden]{display:none}
 </style>
 </head>
 <body>
 <div id="home" hidden>
-  <div class="hero"><button id="homemenu" aria-label="Menu" aria-expanded="false">☰</button><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Search surah name or number" aria-label="Search surahs"></div>
+  <div class="hero"><button id="homemenu" aria-label="Menu" aria-expanded="false">☰</button><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Surah name, or ayah like 31:16" aria-label="Search surahs"></div>
   <ol id="list"></ol>
 </div>
 <header>
@@ -189,11 +199,15 @@ footer button{white-space:nowrap}
 </footer>
 <div id="sheet" hidden>
   <div class="card" role="dialog" aria-label="Word options">
-    <div class="top"><strong id="stitle"></strong><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
-    <div class="top"><span id="sword" dir="rtl"></span><button id="smiss">Mark mistake</button></div>
+    <div class="top"><strong id="stitle"></strong><button id="smiss"><span class="bang">!</span> Error</button><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
+    <span id="sword" dir="rtl"></span>
     <div class="top"><button id="shear">▶ Hear word</button><button id="sfrom">▶ Play from here</button></div>
     <div class="top"><button id="srecite">🎙 Recite from here</button></div>
     <select id="sreciter" aria-label="Reciter"></select>
+    <select id="speed" aria-label="Recitation speed">
+      <option value="0.5">Speed: 0.5×</option><option value="0.75">Speed: 0.75×</option><option value="1" selected>Speed: normal</option>
+      <option value="1.25">Speed: 1.25×</option><option value="1.5">Speed: 1.5×</option><option value="2">Speed: 2×</option>
+    </select>
     <h3 id="strname"></h3><p id="strans"></p>
     <details><summary>Transliteration</summary><p id="slit"></p></details>
   </div>
@@ -284,10 +298,12 @@ function loadFont(name,url){
   return fonts.get(name);
 }
 const qcfUrl=(style,p)=>FONTS+(style==='v4'?'v4/colrv1':style)+'/woff2/p'+p+'.woff2';
+const MADANI=new Set([2,3,4,5,8,9,13,22,24,33,47,48,49,55,57,58,59,60,61,62,63,64,65,66,76,98,99,110]);
+const about=(s,p)=>SURAHS[s-1]+' · '+(MADANI.has(s)?'Madani':'Makki')+' · Page '+p;
 async function load(n,target,ch){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
   chapter=ch||surahAt(page); if(ayahView()&&!target) page=SURAH_PAGE[chapter-1];
-  const id=++loadId; stopAudio(); unpeek(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
+  const id=++loadId; stopAudio(); showState(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
   try{
     let style=$('script').value; const cfg=SCRIPTS[style]||SCRIPTS.standard;
     const extra=cfg.code?`,code_${cfg.code},${cfg.code}_page`:style==='indopak'?',text_indopak_nastaleeq':'';
@@ -305,7 +321,7 @@ async function load(n,target,ch){
       if(style==='indopak') await loadFont('IndoPak',FONTS+'nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2');
     }catch(_){ fontError=true; style='standard'; }
     if(id!==loadId) return;
-    const lines=new Map(), byAyah=ayahView();
+    const lines=new Map(), byAyah=ayahView(); let headed=0;
     $('page').classList.toggle('qcf',/^v/.test(style));
     $('page').classList.toggle('qcf4',style==='v4');
     $('page').classList.toggle('indopak',style==='indopak');
@@ -325,9 +341,12 @@ async function load(n,target,ch){
       const ln=w.line_number;
       // banner (and basmalah) where a new surah begins
       const [su,ay]=v.verse_key.split(':').map(Number);
-      if(ay===1 && w===v.words[0]){
-        const h=document.createElement('div'); h.className='head'; h.textContent='۞ Surah '+SURAHS[su-1]+' ۞'; $('page').append(h);
-        if(su!==1&&su!==9){ const b=document.createElement('div'); b.className='bsm'; b.textContent='بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'; $('page').append(b); }
+      // also at the top of every page
+      const pg=byAyah?v.page_number||page:page;
+      if(w===v.words[0] && (ay===1||pg!==headed)){
+        headed=pg;
+        const h=document.createElement('div'); h.className=ay===1?'head':'head ptop'; h.textContent=ay===1?'۞ Surah '+about(su,pg)+' ۞':about(su,pg); $('page').append(h);
+        if(ay===1&&su!==1&&su!==9){ const b=document.createElement('div'); b.className='bsm'; b.textContent='بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'; $('page').append(b); }
       }
       const group=byAyah?v.verse_key:ln;
       if(!lines.has(group)){
@@ -352,7 +371,7 @@ async function load(n,target,ch){
     }
     decorate(); fit();
     const t=target?marks.findIndex(target):-1; if(t>0) startAt(t); else mark();
-    say(fontError?'Could not load that script, so the standard one is shown.':'Tap a word to start from there.');
+    say(fontError?'Could not load that script, so the standard one is shown.':hidden?'Tap a word to start from there.':'Tap the eye to hide the words and test yourself.');
     if(listening&&smart()) restart();
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
@@ -371,7 +390,7 @@ function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.clas
   // keep the ayah being recited, and its translation, in view
   const a=el.closest('.ayah'), tall=a.offsetHeight>$('page').clientHeight;
   // just finished an ayah: keep its translation on screen
-  const done=pos>0&&marks[pos]&&marks[pos-1].key!==marks[pos].key&&a.previousElementSibling?.querySelector?.('.tr');
+  const done=hidden&&pos>0&&marks[pos]&&marks[pos-1].key!==marks[pos].key&&a.previousElementSibling?.querySelector?.('.tr');
   if(done&&done.offsetParent){ done.scrollIntoView({block:'center',behavior:'smooth'}); return; }
   (tall?el:a).scrollIntoView({block:'center',behavior:'smooth'}); }
 function turnIfDone(){
@@ -395,7 +414,7 @@ const HIDDEN=['on','miss','pron','heard','cur'];
 function tapWord(i){
   if(judging) return;
   if(retry?.i===i){ cancelJudge(); restart(); mark(); return; } // tapped again: put it back
-  if(i>=pos||!els[i].classList.contains('on')) return startAt(i);
+  if(!hidden||i>=pos||!els[i].classList.contains('on')) return startAt(i);
   stopAudio(); cancelJudge();
   retry={i,was:els[i].className,done:false}; triesAt=-1; tries=0;
   els.forEach(e=>e.classList.remove('cur')); els[i].classList.remove(...HIDDEN); els[i].classList.add('cur');
@@ -552,7 +571,7 @@ function startRec(){
   rec.start(); listening=true; live(); say('Listening…');
 }
 $('mic').onclick=()=>{ if(audio){ stopAudio(); say('Stopped.'); return; }
-  unpeek(); unheard(); if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
+  unheard(); if(listening){stopAll();say('Stopped.');} else if(!words.length) say('Wait for the page to load.'); else if(smart()) startSmart(); else startRec(); };
 $('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('strict').onchange=()=>restart();
 const showMenu=open=>{
@@ -577,15 +596,16 @@ $('gate').onchange=()=>{ cancelJudge(); restart(); };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
-$('hint').onclick=()=>{ if(retry){ retried(false); return; } if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
+$('hint').onclick=()=>{ if(!hidden){ say('Tap the eye to hide the words first.'); return; } if(retry){ retried(false); return; } if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
 const hideAll=()=>{ cancelJudge(); triesAt=-1; pos=from; els.forEach(e=>e.className=e.classList.contains('noted')?'w noted':'w'); restart(); mark(); };
-// eye: show the whole page; press again to hide it all
+// eye: everything is shown until it is tapped; the choice stays as pages turn
+let hidden=false;
+function showState(){ $('page').classList.toggle('peek',!hidden); $('reset').classList.toggle('open',!hidden); }
 $('reset').onclick=()=>{
-  const box=$('page'), shown=box.classList.contains('peek')||els.every(e=>e.classList.contains('on'));
-  if(shown){ box.classList.remove('peek'); hideAll(); } else box.classList.add('peek');
-  $('reset').classList.toggle('open',!shown);
+  hidden=!hidden; store.set('hidden',hidden); showState();
+  if(hidden){ hideAll(); say('Hidden. Start reciting to reveal.'); }
+  else { cancelJudge(); restart(); say('All words shown.'); }
 };
-const unpeek=()=>{ $('page').classList.remove('peek'); $('reset').classList.remove('open'); };
 // previous/next: a surah in ayah view, a page otherwise
 function step(d){
   if(!ayahView()) return load(page+d);
@@ -619,6 +639,7 @@ const unheard=()=>els.forEach(e=>e.classList.remove('heard'));
 function play(url,next){
   stopAudio(); if(listening){ stopAll(); say('Stopped listening to play audio.'); }  // the mic would hear the reciter
   audio=new Audio(url); $('mic').textContent='⏹ Stop audio';
+  audio.defaultPlaybackRate=audio.playbackRate=+$('speed').value;
   const failed=()=>{ stopAudio(); say('Could not play that audio.'); };
   audio.onended=()=>next?next():stopAudio();
   audio.onerror=failed;
@@ -669,8 +690,9 @@ $('bookmarks').onchange=e=>{ const b=store.get('bookmarks',[]).find(b=>b.key===e
 let wanted=null;
 listBookmarks();
 function labels(){
-  $('sbook').textContent=store.get('bookmarks',[]).some(b=>b.key===picked.key)?'★ Bookmarked':'☆ Bookmark';
-  $('smiss').textContent=store.get('mistakes',[]).includes(picked.id)?'Remove mistake':'Mark mistake';
+  $('sbook').textContent=store.get('bookmarks',[]).some(b=>b.key===picked.key)?'★ Bookmark':'☆ Bookmark';
+  const err=store.get('mistakes',[]).includes(picked.id);
+  $('smiss').classList.toggle('marked',err); $('smiss').setAttribute('aria-pressed',err);
 }
 async function openSheet(el){
   const id=el.dataset.id, [s,a]=id.split(':'), key=s+':'+a, tr=$('translation');
@@ -744,11 +766,30 @@ const items=SURAHS.map((name,i)=>{
 });
 // Arabic names and ayah counts; the list still works without them
 fetch('https://api.quran.com/api/v4/chapters').then(r=>r.json()).then(d=>d.chapters.forEach(c=>{
-  const li=items[c.id-1]; li.querySelector('.ar').textContent=c.name_arabic;
+  const li=items[c.id-1]; counts[c.id-1]=c.verses_count;
+  li.querySelector('.ar').textContent=c.name_arabic;
   li.querySelector('small').textContent=c.verses_count+' ayahs · Page '+SURAH_PAGE[c.id-1];
 })).catch(()=>{});
 const simple=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
-$('find').oninput=e=>{ const q=simple(e.target.value); items.forEach((li,i)=>li.hidden=!!q&&!(simple(SURAHS[i]).includes(q)||String(i+1)===q)); };
+const counts=[];
+const ayahRef=text=>{ const m=text.match(/^\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\s*$/); if(!m) return null; const s=+m[1], a=+m[2]; return s>=1&&s<=114&&a>=1&&a<=(counts[s-1]||286)?{s,a}:null; };
+const jump=document.createElement('button'); jump.id='jump'; jump.hidden=true; $('list').before(jump);
+async function goAyah({s,a}){
+  const key=s+':'+a; let p=SURAH_PAGE[s-1];
+  if(!ayahView()){
+    jump.textContent='Finding '+key+'…';
+    try{ const r=await fetch('https://api.quran.com/api/v4/verses/by_key/'+key); if(!r.ok) throw 0; p=(await r.json()).verse.page_number||p; }
+    catch(_){ jump.textContent='Could not find '+key+'. Tap to try again.'; return; }
+  }
+  if($('home').hidden) return;
+  wanted={key,page:p}; fromList=true; location.hash='s'+s;
+}
+$('find').oninput=e=>{
+  const ref=ayahRef(e.target.value), q=simple(e.target.value);
+  jump.hidden=!ref; if(ref){ jump.textContent='Go to '+SURAHS[ref.s-1]+' '+ref.s+':'+ref.a+' →'; jump.onclick=()=>goAyah(ref); }
+  items.forEach((li,i)=>li.hidden=ref?i+1!==ref.s:!!q&&!(simple(SURAHS[i]).includes(q)||String(i+1)===q));
+};
+$('find').onkeydown=e=>{ const ref=e.key==='Enter'&&ayahRef(e.target.value); if(ref) goAyah(ref); };
 const showMode=()=>document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.v===$('view').value));
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{ if($('view').value===b.dataset.v) return; $('view').value=b.dataset.v; showMode(); $('view').onchange(); });
 $('translation').addEventListener('change',showMode);
@@ -797,6 +838,9 @@ $('script').onchange=()=>{
   try{ localStorage.setItem('hifz.script',$('script').value); }catch(e){}
   if($('home').hidden){ showMenu(false); redraw(); }
 };
+hidden=store.get('hidden',false)===true;
+$('speed').value=store.get('speed','1');
+$('speed').onchange=e=>{ store.set('speed',e.target.value); if(audio) audio.playbackRate=audio.defaultPlaybackRate=+e.target.value; };
 showMode(); route();
 </script>
 </body>
