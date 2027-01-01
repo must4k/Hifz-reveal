@@ -123,6 +123,13 @@ footer button{white-space:nowrap}
 #homemenu{position:absolute;top:10px;right:10px;padding:8px 14px}
 #menu{z-index:9;max-height:calc(100dvh - 72px);overflow:auto}
 #menu>*{flex:none}
+/* Madani page fonts draw each word as one glyph; the 1441 font has its own colours, so hide it by opacity */
+.qcf .w{unicode-bidi:isolate}
+.g{transition:opacity .4s}
+.qcf4 .w:not(.on,.heard,.miss,.end) .g{opacity:0}
+.qcf4.peek .w .g{opacity:1}
+.qcf4 .w:is(.miss,.pron){background:color-mix(in srgb,var(--bad) 22%,transparent)}
+.indopak .w{font-family:'IndoPak','Amiri Quran',serif}
 </style>
 </head>
 <body>
@@ -144,6 +151,13 @@ footer button{white-space:nowrap}
     <option value="ayah">View: ayah by ayah with translation</option>
   </select>
   <select id="theme" aria-label="Colour theme"></select>
+  <select id="script" aria-label="Arabic script">
+    <option value="standard">Script: Standard</option>
+    <option value="v1">Script: Madani 1405</option>
+    <option value="v2">Script: Madani 1421</option>
+    <option value="v4">Script: Madani 1441 (tajweed colours)</option>
+    <option value="indopak">Script: IndoPak</option>
+  </select>
   <select id="translation" aria-label="English translation">
     <option value="20">Saheeh International</option>
     <option value="85">Abdel Haleem</option>
@@ -256,27 +270,56 @@ const surahAt=p=>SURAH_PAGE.reduce((s,start,i)=>start<=p?i+1:s,1);
 async function getVerses(url){
   const r=await fetch(url); if(!r.ok) throw new Error('HTTP '+r.status); return r.json();
 }
+// fonts come from the Quran Foundation: one per page for the Madani prints
+const FONTS='https://verses.quran.foundation/fonts/quran/hafs/';
+const SCRIPTS={standard:{mushaf:2},v1:{mushaf:2,code:'v1'},v2:{mushaf:1,code:'v2'},v4:{mushaf:19,code:'v2'},indopak:{mushaf:2}};
+const fonts=new Map();
+function loadFont(name,url){
+  if(!fonts.has(name)){
+    const f=new FontFace(name,`url(${url})`,{display:'block'}); document.fonts.add(f);
+    fonts.set(name,f.load().catch(e=>{ fonts.delete(name); document.fonts.delete(f); throw e; }));
+  }
+  return fonts.get(name);
+}
+const qcfUrl=(style,p)=>FONTS+(style==='v4'?'v4/colrv1':style)+'/woff2/p'+p+'.woff2';
 async function load(n,target,ch){
   page=Math.min(604,Math.max(1,n|0||1)); $('num').value=page;
   chapter=ch||surahAt(page); if(ayahView()&&!target) page=SURAH_PAGE[chapter-1];
   const id=++loadId; stopAudio(); unpeek(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
   try{
-    const query=`?words=true&word_fields=text_uthmani,text_imlaei&fields=text_uthmani_tajweed&per_page=50&mushaf=2${ayahView()?'&translations='+$('translation').value:''}`;
+    let style=$('script').value; const cfg=SCRIPTS[style]||SCRIPTS.standard;
+    const extra=cfg.code?`,code_${cfg.code},${cfg.code}_page`:style==='indopak'?',text_indopak_nastaleeq':'';
+    const query=`?words=true&word_fields=text_uthmani,text_imlaei${extra}&fields=text_uthmani_tajweed&per_page=50&mushaf=${cfg.mushaf}${ayahView()?'&translations='+$('translation').value:''}`;
     const by=ayahView()?'by_chapter/'+chapter:'by_page/'+page;
     const data=await getVerses('https://api.quran.com/api/v4/verses/'+by+query);
     // long surahs come 50 ayahs at a time
     const more=ayahView()?data.pagination?.total_pages||1:1;
     const rest=await Promise.all(Array.from({length:more-1},(_,k)=>getVerses('https://api.quran.com/api/v4/verses/'+by+query+'&page='+(k+2))));
     rest.forEach(d=>data.verses.push(...d.verses));
+    const fontPage=(w,v)=>w[cfg.code+'_page']||w.page_number||v.page_number||page;
+    let fontError=false;
+    try{
+      if(cfg.code) await Promise.all([...new Set(data.verses.flatMap(v=>v.words.map(w=>fontPage(w,v))))].map(p=>loadFont('qcf-'+style+'-'+p,qcfUrl(style,p))));
+      if(style==='indopak') await loadFont('IndoPak',FONTS+'nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2');
+    }catch(_){ fontError=true; style='standard'; }
     if(id!==loadId) return;
     const lines=new Map(), byAyah=ayahView();
+    $('page').classList.toggle('qcf',/^v/.test(style));
+    $('page').classList.toggle('qcf4',style==='v4');
+    $('page').classList.toggle('indopak',style==='indopak');
     $('page').classList.toggle('ayahs',byAyah);
     for(const v of data.verses){
       const tj=tajweedWords(v.text_uthmani_tajweed), count=v.words.filter(w=>w.char_type_name!=='end').length;
       let k=0;
       for(const w of v.words){
       const s=document.createElement('span'); s.className='w';
-      s.textContent=w.text_uthmani||w.text;
+      const text=w.text_uthmani||w.text;
+      s.dataset.text=text;
+      const glyph=/^v/.test(style)&&w['code_'+cfg.code];
+      if(glyph){
+        const g=document.createElement('span'); g.className='g'; g.textContent=glyph; s.append(g);
+        s.style.fontFamily="'qcf-"+style+'-'+fontPage(w,v)+"'";
+      } else s.textContent=(style==='indopak'&&w.text_indopak_nastaleeq)||text;
       const ln=w.line_number;
       // banner (and basmalah) where a new surah begins
       const [su,ay]=v.verse_key.split(':').map(Number);
@@ -300,14 +343,14 @@ async function load(n,target,ch){
       marks.push({key:v.verse_key,surah:su,ayah:ay,juz:v.juz_number,page:v.page_number||page});
       index.set(v.verse_key+':'+(w.position||k+1),i);
       s.dataset.id=v.verse_key+':'+(w.position||k+1); s.dataset.audio=w.audio_url||'';
-      if(tj.length===count){ s.textContent=''; for(const [text,rule] of tj[k]){ const c=document.createElement('span'); c.className=rule; c.textContent=text; s.append(c); } }
+      if(style==='standard'&&tj.length===count){ s.textContent=''; for(const [text,rule] of tj[k]){ const c=document.createElement('span'); c.className=rule; c.textContent=text; s.append(c); } }
       k++;
       s.onclick=()=>startAt(i);
       }
     }
     decorate(); fit();
     const t=target?marks.findIndex(target):-1; if(t>0) startAt(t); else mark();
-    say('Tap a word to start from there.');
+    say(fontError?'Could not load that script, so the standard one is shown.':'Tap a word to start from there.');
     if(listening&&smart()) restart();
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
@@ -544,11 +587,11 @@ function play(url,next){
 const weight=text=>(text.match(/[\u0621-\u064A\u0671\u0670]/g)||[]).length+3*(text.match(/\u0653/g)||[]).length||1;
 function reveal(list){
   let shown=0;
-  const total=list.reduce((sum,i)=>sum+weight(els[i].textContent),0);
+  const total=list.reduce((sum,i)=>sum+weight(els[i].dataset.text),0);
   const show=share=>{
     let before=0;
     for(let k=0;k<list.length&&before<=share*total;k++){
-      const e=els[list[k]]; before+=weight(e.textContent);
+      const e=els[list[k]]; before+=weight(e.dataset.text);
       if(k<shown) continue;
       shown=k+1; e.classList.add('heard');
       els.forEach(x=>x.classList.toggle('cur',x===e));
@@ -591,7 +634,7 @@ function labels(){
 async function openSheet(el){
   const id=el.dataset.id, [s,a]=id.split(':'), key=s+':'+a, tr=$('translation');
   picked={id,key,audio:el.dataset.audio};
-  $('stitle').textContent=SURAHS[s-1]+' : '+a; $('sword').textContent=el.textContent;
+  $('stitle').textContent=SURAHS[s-1]+' : '+a; $('sword').textContent=el.dataset.text;
   $('strname').textContent='Translation · '+tr.options[tr.selectedIndex].text;
   $('strans').textContent='Loading…'; $('slit').textContent=''; $('shear').disabled=!picked.audio;
   labels(); showMenu(false); $('sheet').hidden=false;
@@ -697,6 +740,11 @@ let chosen=DEFAULT_THEME;
 try{ const saved=localStorage.getItem('hifz.theme'); if(saved!==null&&THEMES[+saved]) chosen=+saved; }catch(e){}
 $('theme').value=chosen; theme(chosen);
 $('theme').onchange=()=>{ const i=+$('theme').value; theme(i); try{ localStorage.setItem('hifz.theme',i); }catch(e){} };
+try{ const v=localStorage.getItem('hifz.script'); if(SCRIPTS[v]) $('script').value=v; }catch(e){}
+$('script').onchange=()=>{
+  try{ localStorage.setItem('hifz.script',$('script').value); }catch(e){}
+  if($('home').hidden){ showMenu(false); redraw(); }
+};
 showMode(); route();
 </script>
 </body>
