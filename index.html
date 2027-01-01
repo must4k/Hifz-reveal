@@ -141,9 +141,9 @@ footer button{white-space:nowrap}
 .indopak .w.end{font-family:'Amiri Quran',serif}
 #jump{width:100%;margin:8px 0;font-weight:700}
 #jump[hidden]{display:none}
-#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-#stats button{background:var(--paper);color:var(--night);padding:6px 4px;font-size:12px}
-#stats b{display:block;font-size:19px;line-height:1.4}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+#stats button{background:var(--paper);color:var(--night);padding:6px 0;font-size:11px;min-width:0}
+#stats b{display:block;font-size:17px;line-height:1.4}
 #list li{position:relative}
 #list li>button:first-child{padding-right:58px}
 #list .tick{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:36px;height:36px;padding:0;justify-content:center;border:2px solid var(--silver);border-radius:50%;font-size:17px;color:var(--silver)}
@@ -191,6 +191,7 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     <button data-list="bookmarks"><b id="nbook">0</b>Bookmarks</button>
     <button data-list="mistakes"><b id="nerr">0</b>Errors</button>
     <button data-list="memorised"><b id="pct">0%</b>Memorised</button>
+    <button data-list="memorised"><b id="nsurah">0/114</b>Surahs</button>
   </div></div>
   <ol id="list"></ol>
 </div>
@@ -865,6 +866,7 @@ function stats(){
   $('nbook').textContent=store.get('bookmarks',[]).length;
   $('nerr').textContent=store.get('mistakes',[]).length;
   $('pct').textContent=percent();
+  $('nsurah').textContent=set.size+'/114';
   items.forEach((li,i)=>{ const b=li.querySelector('.tick'), on=set.has(i+1); b.classList.toggle('done',on); b.setAttribute('aria-pressed',on); });
 }
 let toastTimer=null;
