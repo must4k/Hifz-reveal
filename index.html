@@ -192,6 +192,7 @@ footer button{white-space:nowrap}
     <div class="top"><strong id="stitle"></strong><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
     <div class="top"><span id="sword" dir="rtl"></span><button id="smiss">Mark mistake</button></div>
     <div class="top"><button id="shear">▶ Hear word</button><button id="sfrom">▶ Play from here</button></div>
+    <div class="top"><button id="srecite">🎙 Recite from here</button></div>
     <select id="sreciter" aria-label="Reciter"></select>
     <h3 id="strname"></h3><p id="strans"></p>
     <details><summary>Transliteration</summary><p id="slit"></p></details>
@@ -346,7 +347,7 @@ async function load(n,target,ch){
       s.dataset.id=v.verse_key+':'+(w.position||k+1); s.dataset.audio=w.audio_url||'';
       if(style==='standard'&&tj.length===count){ s.textContent=''; for(const [text,rule] of tj[k]){ const c=document.createElement('span'); c.className=rule; c.textContent=text; s.append(c); } }
       k++;
-      s.onclick=()=>startAt(i);
+      s.onclick=()=>tapWord(i);
       }
     }
     decorate(); fit();
@@ -379,7 +380,7 @@ function turnIfDone(){
     const surahs=ayahView();
     if(surahs?chapter>=114:page>=604){ say('You have reached the end of the mushaf.'); return; }
     say(surahs?'Surah complete. Opening the next one…':'Page complete. Turning the page…');
-    setTimeout(()=>{ if(id!==loadId||pos<words.length) return;
+    setTimeout(()=>{ if(id!==loadId||pos<words.length||retry) return;
       if($('page').querySelector('.w.miss,.w.pron')){ say('Check the red words, then tap Next in the menu.'); return; }
       pause(); step(1); },$('pron').checked?2500:1200);
   }
@@ -388,7 +389,34 @@ function turnIfDone(){
 let judging=false, judgeId=0;
 const gated=()=>ayahView()&&$('gate').checked;
 const ayahEnd=key=>marks.reduce((end,m,i)=>m.key===key?i+1:end,0);
-function cancelJudge(){ judgeId++; judging=false; document.querySelectorAll('.checking').forEach(e=>e.classList.remove('checking')); }
+// retrying one already-recited word: it alone is hidden, progress stays
+let retry=null;
+const HIDDEN=['on','miss','pron','heard','cur'];
+function tapWord(i){
+  if(judging) return;
+  if(retry?.i===i){ cancelJudge(); restart(); mark(); return; } // tapped again: put it back
+  if(i>=pos||!els[i].classList.contains('on')) return startAt(i);
+  stopAudio(); cancelJudge();
+  retry={i,was:els[i].className,done:false}; triesAt=-1; tries=0;
+  els.forEach(e=>e.classList.remove('cur')); els[i].classList.remove(...HIDDEN); els[i].classList.add('cur');
+  restart();
+  say(listening?'Say that word again, starting a few words before it.':'Word hidden. Tap Start reciting, and begin a few words before it.');
+}
+function retried(missed){
+  if(!retry||retry.done) return;
+  retry.done=true;
+  const id=++judgeId, e=els[retry.i]; e.classList.add('on'); if(missed) e.classList.add('miss');
+  // give the checker a moment, then close the session so its verdict is in
+  setTimeout(async()=>{
+    if(id!==judgeId) return;
+    if(mic){ const m=mic; mic=session=null; await m.stop().catch(()=>{}); }
+    if(id!==judgeId) return;
+    const red=e.matches('.miss,.pron'); retry=null; restart(); mark();
+    say(red?'That word is still red. Tap it to try again.':'Got it. Carry on where you were.');
+    if(pos>=words.length&&!red) turnIfDone();
+  },1500);
+}
+function cancelJudge(){ if(retry){ els[retry.i]?.setAttribute('class',retry.was); retry=null; } judgeId++; judging=false; document.querySelectorAll('.checking').forEach(e=>e.classList.remove('checking')); }
 function judge(key){
   const id=++judgeId, box=els[ayahEnd(key)-1].closest('.ayah'), n=key.split(':')[1];
   judging=true; box.classList.add('checking'); say('Checking ayah '+n+'…');
@@ -407,7 +435,7 @@ function judge(key){
   },1800);
 }
 function apply(res){
-  if(judging||res.pos<=pos) return;
+  if(judging||retry||res.pos<=pos) return;
   const key=marks[pos].key, end=ayahEnd(key), hold=gated()&&res.pos>=end;
   if(hold) res={pos:end,missed:res.missed};
   for(let i=pos;i<res.pos;i++) { els[i].classList.add('on'); if(res.missed.includes(i)) els[i].classList.add('miss'); }
@@ -422,10 +450,11 @@ function dropSession(){ gen++; burst=null; const m=mic; mic=session=null; m?.sto
 // a wrong try = some speech, then a pause, with no new word unveiled
 let tries=0, triesAt=-1, floor=-60, burst=null;
 function failedTry(){
-  const n=+$('tries').value; if(judging||!n||pos>=words.length) return;
-  if(triesAt!==pos){ triesAt=pos; tries=0; }
+  const n=+$('tries').value, at=retry?retry.i:pos; if(judging||!n||at>=words.length||retry?.done) return;
+  if(triesAt!==at){ triesAt=at; tries=0; }
   if(++tries<n){ say('Not quite ('+tries+' of '+n+')'); return; }
-  tries=0; apply({pos:pos+1,missed:[pos]});
+  tries=0; if(retry){ retried(true); return; }
+  apply({pos:pos+1,missed:[pos]});
   if(pos<words.length) say('Here is the word.');
   if(!smart()) restart();
 }
@@ -461,7 +490,11 @@ async function startSmart(){
     }
     const engine=await tilawa;
     if(my!==gen){ prepared.release(); return; }
-    const a=marks[Math.min(pos,marks.length-1)], z=gated()?marks[ayahEnd(a.key)-1]:marks[marks.length-1];
+    let a=marks[Math.min(pos,marks.length-1)], z=gated()?marks[ayahEnd(a.key)-1]:marks[marks.length-1];
+    if(retry){ // listen from a few words before it to the ayah after
+      const w=marks[retry.i], b=marks[Math.max(0,retry.i-3)], n=marks[Math.min(marks.length-1,ayahEnd(w.key))];
+      a=b.surah===w.surah?b:w; z=n.surah===w.surah?n:w;
+    }
     const s=engine.startMemorization({from:{surah:a.surah,ayah:a.ayah},to:{surah:z.surah,ayah:z.ayah}},{confirm:{after:'next-word'},pronunciation:$('pron').checked,minConfidence:$('strict').checked?0.45:0.6});
     s.subscribe(e=>{ if(my===gen) onTilawa(e); });
     const m=await engine.listen(s,{prepared,onLevel:db=>{ if(my===gen) level(db); }});
@@ -482,15 +515,16 @@ function onTilawa(e){
     const w=e.observed[0]?.word; let i=w?at(w):undefined;
     // al-Fatiha's basmalah: don't wait for a firm lock, or it only appears during the next ayah
     if(e.state!=='locked'&&!(e.state==='acquiring'&&w?.surah===1&&w.ayah===1&&i-pos<=1)) i=undefined;
-    if(i!==undefined&&i>=pos&&i-pos<30){
+    if(retry){ if(i>=retry.i&&i<=retry.i+2) retried(false); }
+    else if(i!==undefined&&i>=pos&&i-pos<30){
       apply({pos:i+1,missed:[]});
     }
   } else if(e.type==='checker'){
-    const i=at(e.location); if(i===undefined) return;
+    const i=at(e.location); if(i===undefined||(retry&&i!==retry.i)) return;
     const cls=['wrong_word','omitted_word','skipped_passage','added_word'].includes(e.errorClass)?'miss':'pron';
     // a skipped word is shown red at once: waiting for 'confirmed' takes two more ayahs
     const skipped=e.errorClass==='omitted_word'||e.errorClass==='skipped_passage';
-    if(e.state==='confirmed'||(skipped&&e.state==='suspected')){ els[i].classList.add('on',cls); say(NAMES[e.errorClass]||'Check this word'); }
+    if(e.state==='confirmed'||(skipped&&e.state==='suspected')){ els[i].classList.add('on',cls); say(NAMES[e.errorClass]||'Check this word'); if(retry) retried(false); }
     else if(e.state==='resolved'||e.state==='uncertain') els[i].classList.remove(cls);
   }
 }
@@ -503,7 +537,13 @@ function startRec(){
     for(let i=e.resultIndex;i<e.results.length;i++){
       const text=e.results[i][0].transcript; $('heard').textContent=text.split(' ').slice(-5).join(' ');
       if(!(i in base)) base[i]=pos;
-      apply(align(words,base[i],text.split(/\s+/).map(norm).filter(Boolean),$('strict').checked));
+      const heard=text.split(/\s+/).map(norm).filter(Boolean);
+      if(retry){
+        const r=align(words,Math.max(0,retry.i-3),heard,$('strict').checked);
+        if(r.pos>retry.i) retried(r.missed.includes(retry.i)); else if(e.results[i].isFinal) failedTry();
+        continue;
+      }
+      apply(align(words,base[i],heard,$('strict').checked));
       if(e.results[i].isFinal&&pos===base[i]) failedTry();
     }
   };
@@ -537,7 +577,7 @@ $('gate').onchange=()=>{ cancelJudge(); restart(); };
 $('tajweed').onchange=e=>$('page').classList.toggle('tj',e.target.checked);
 $('smart').onchange=()=>{ if(listening){ stopAll(); say('Tap Start reciting again.'); } };
 $('pron').onchange=()=>{ if($('pron').checked&&!smart()){ $('smart').checked=true; $('smart').onchange(); } else if(listening&&smart()) restart(); };
-$('hint').onclick=()=>{ if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
+$('hint').onclick=()=>{ if(retry){ retried(false); return; } if(pos<words.length){ apply({pos:pos+1,missed:[pos]}); if(!smart()) restart(); } };
 const hideAll=()=>{ cancelJudge(); triesAt=-1; pos=from; els.forEach(e=>e.className=e.classList.contains('noted')?'w noted':'w'); restart(); mark(); };
 // eye: show the whole page; press again to hide it all
 $('reset').onclick=()=>{
@@ -656,6 +696,7 @@ $('shear').onclick=()=>{
   els.find(e=>e.dataset.id===picked.id)?.classList.add('heard');
 };
 $('sfrom').onclick=()=>{ $('sheet').hidden=true; playFrom(picked.key); };
+$('srecite').onclick=()=>{ const i=els.findIndex(e=>e.dataset.id===picked.id); closeSheet(); if(i>=0) startAt(i); };
 $('sbook').onclick=()=>{
   const list=store.get('bookmarks',[]), rest=list.filter(b=>b.key!==picked.key);
   if(rest.length===list.length) rest.push({key:picked.key,page:marks.find(m=>m.key===picked.key)?.page||page});
