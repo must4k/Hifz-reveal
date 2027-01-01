@@ -141,11 +141,30 @@ footer button{white-space:nowrap}
 .indopak .w.end{font-family:'Amiri Quran',serif}
 #jump{width:100%;margin:8px 0;font-weight:700}
 #jump[hidden]{display:none}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+#stats button{background:var(--paper);color:var(--night);padding:6px 4px;font-size:12px}
+#stats b{display:block;font-size:19px;line-height:1.4}
+#list li{display:flex;gap:6px}
+#list li>button:first-child{flex:1;min-width:0}
+#list .tick{width:46px;flex:none;justify-content:center;padding:0;font-size:18px;color:var(--silver)}
+#list .tick.done{background:var(--night);color:#fff}
+#saved{position:fixed;inset:0;z-index:10;background:#0006;display:flex;align-items:flex-end}
+#saved[hidden]{display:none}
+#savednote{font-size:13px;opacity:.75}
+#savednote:empty{display:none}
+#savedrows{display:flex;flex-direction:column;gap:6px}
+.saved-row{display:flex;gap:6px}
+.saved-row button:first-child{flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border-radius:14px}
+.saved-row span[dir=rtl]{font:20px 'Amiri Quran',serif}
 </style>
 </head>
 <body>
 <div id="home" hidden>
-  <div class="hero"><button id="homemenu" aria-label="Menu" aria-expanded="false">☰</button><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Surah name, or ayah like 31:16" aria-label="Search surahs"></div>
+  <div class="hero"><button id="homemenu" aria-label="Menu" aria-expanded="false">☰</button><h1>حِفْظ</h1><p>Hifz Reveal</p><input id="find" type="search" placeholder="Surah name, or ayah like 31:16" aria-label="Search surahs"><div id="stats">
+    <button data-list="bookmarks"><b id="nbook">0</b>Bookmarks</button>
+    <button data-list="mistakes"><b id="nerr">0</b>Errors</button>
+    <button data-list="memorised"><b id="pct">0%</b>Memorised</button>
+  </div></div>
   <ol id="list"></ol>
 </div>
 <header>
@@ -161,6 +180,7 @@ footer button{white-space:nowrap}
     <option value="page">View: full page</option>
     <option value="ayah">View: ayah by ayah with translation</option>
   </select>
+  <button id="memo"></button>
   <select id="theme" aria-label="Colour theme"></select>
   <select id="script" aria-label="Arabic script">
     <option value="standard">Script: Standard</option>
@@ -197,6 +217,12 @@ footer button{white-space:nowrap}
   <button id="hint">Show next word</button>
   <button id="reset" aria-label="Show or hide the whole page"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button>
 </footer>
+<div id="saved" hidden>
+  <div class="card" role="dialog" aria-labelledby="savedtitle">
+    <div class="top"><strong id="savedtitle"></strong><button id="savedclose" aria-label="Close">✕</button></div>
+    <p id="savednote"></p><div id="savedrows"></div>
+  </div>
+</div>
 <div id="sheet" hidden>
   <div class="card" role="dialog" aria-label="Word options">
     <div class="top"><strong id="stitle"></strong><button id="smiss"><span class="bang">!</span> Error</button><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
@@ -576,6 +602,7 @@ $('tries').onchange=()=>{ triesAt=-1; burst=null; };
 $('strict').onchange=()=>restart();
 const showMenu=open=>{
   $('menu').hidden=!open;
+  $('memo').hidden=!$('home').hidden; memoLabel();
   // page turning only makes sense inside a surah
   $('menu').querySelector('.row').style.display=$('home').hidden?'':'none';
   $('menu').style.top=$('home').hidden?'':'68px';
@@ -722,12 +749,14 @@ $('srecite').onclick=()=>{ const i=els.findIndex(e=>e.dataset.id===picked.id); c
 $('sbook').onclick=()=>{
   const list=store.get('bookmarks',[]), rest=list.filter(b=>b.key!==picked.key);
   if(rest.length===list.length) rest.push({key:picked.key,page:marks.find(m=>m.key===picked.key)?.page||page});
-  store.set('bookmarks',rest); decorate(); listBookmarks(); labels();
+  store.set('bookmarks',rest); decorate(); listBookmarks(); labels(); stats();
 };
 $('smiss').onclick=()=>{
   const list=store.get('mistakes',[]), rest=list.filter(x=>x!==picked.id);
   if(rest.length===list.length) rest.push(picked.id);
-  store.set('mistakes',rest); decorate(); labels();
+  store.set('mistakes',rest);
+  const texts=store.get('errtext',{}); texts[picked.id]=$('sword').textContent; store.set('errtext',texts);
+  decorate(); labels(); stats();
 };
 let hold=null, held=false, at0=null;
 const letGo=()=>clearTimeout(hold);
@@ -772,17 +801,68 @@ fetch('https://api.quran.com/api/v4/chapters').then(r=>r.json()).then(d=>d.chapt
 })).catch(()=>{});
 const simple=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 const counts=[];
+const AYAHS=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
+const memorised=()=>new Set(store.get('memorised',[]));
+// share of the Quran's ayahs that sit in surahs marked as memorised
+function percent(){
+  const n=[...memorised()].reduce((sum,s)=>sum+AYAHS[s-1],0), p=100*n/6236;
+  return (n&&p<10?p.toFixed(1):Math.floor(p))+'%';
+}
+function memoLabel(){ const done=memorised().has(chapter); $('memo').textContent=done?'✓ '+SURAHS[chapter-1]+' memorised':'Mark '+SURAHS[chapter-1]+' as memorised'; }
+function toggleMemo(s){
+  const set=memorised(); set.has(s)?set.delete(s):set.add(s); store.set('memorised',[...set]); stats();
+}
+function stats(){
+  const set=memorised();
+  $('nbook').textContent=store.get('bookmarks',[]).length;
+  $('nerr').textContent=store.get('mistakes',[]).length;
+  $('pct').textContent=percent();
+  items.forEach((li,i)=>{ const b=li.querySelector('.tick'), on=set.has(i+1); b.classList.toggle('done',on); b.setAttribute('aria-pressed',on); });
+}
+$('memo').onclick=()=>{ toggleMemo(chapter); memoLabel(); };
+let shownList=null;
+function openList(kind){
+  shownList=kind;
+  const rows=$('savedrows'); rows.textContent='';
+  const row=(label,arabic,open,remove)=>{
+    const d=document.createElement('div'); d.className='saved-row';
+    const b=document.createElement('button'), x=document.createElement('button'), a=document.createElement('span'), w=document.createElement('span');
+    a.textContent=label; w.textContent=arabic; w.dir='rtl'; b.append(a,w); b.onclick=()=>{ $('saved').hidden=true; open(); };
+    x.textContent='✕'; x.setAttribute('aria-label','Remove '+label); x.onclick=()=>{ remove(); stats(); listBookmarks(); openList(kind); };
+    d.append(b,x); rows.append(d);
+  };
+  const without=(key,test)=>store.set(key,store.get(key,[]).filter(v=>!test(v)));
+  let title, note;
+  if(kind==='bookmarks'){
+    const list=store.get('bookmarks',[]); title='Bookmarks'; note=list.length?'':'Press and hold a word, then tap Bookmark.';
+    list.forEach(m=>{ const [s,a]=m.key.split(':'); row(SURAHS[s-1]+' '+m.key,'',()=>{ wanted=m; fromList=true; location.hash='s'+s; },()=>without('bookmarks',v=>v.key===m.key)); });
+  } else if(kind==='mistakes'){
+    const list=store.get('mistakes',[]), texts=store.get('errtext',{}); title='Errors'; note=list.length?'':'Press and hold a word, then tap Error.';
+    list.forEach(id=>{ const [s,a,n]=id.split(':'); row(SURAHS[s-1]+' '+s+':'+a+' · word '+n,texts[id]||'',()=>goAyah({s:+s,a:+a}),()=>without('mistakes',v=>v===id)); });
+  } else {
+    const list=[...memorised()].sort((a,b)=>a-b); title='Memorised · '+percent(); note=list.length?'Counted by ayahs in the surahs you ticked.':'Tick a surah in the list to add it.';
+    list.forEach(s=>row(s+'. '+SURAHS[s-1],'',()=>{ fromList=true; location.hash='s'+s; },()=>toggleMemo(s)));
+  }
+  $('savedtitle').textContent=title; $('savednote').textContent=note; $('saved').hidden=false;
+}
+document.querySelectorAll('#stats button').forEach(b=>b.onclick=()=>openList(b.dataset.list));
+$('savedclose').onclick=()=>$('saved').hidden=true;
+$('saved').onclick=e=>{ if(e.target===$('saved')) $('saved').hidden=true; };
+items.forEach((li,i)=>{
+  const b=document.createElement('button'); b.className='tick'; b.textContent='✓'; b.setAttribute('aria-label','Mark '+SURAHS[i]+' as memorised');
+  b.onclick=()=>toggleMemo(i+1); li.append(b);
+});
 const ayahRef=text=>{ const m=text.match(/^\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\s*$/); if(!m) return null; const s=+m[1], a=+m[2]; return s>=1&&s<=114&&a>=1&&a<=(counts[s-1]||286)?{s,a}:null; };
 const jump=document.createElement('button'); jump.id='jump'; jump.hidden=true; $('list').before(jump);
 async function goAyah({s,a}){
   const key=s+':'+a; let p=SURAH_PAGE[s-1];
   if(!ayahView()){
-    jump.textContent='Finding '+key+'…';
+    jump.hidden=false; jump.onclick=()=>goAyah({s,a}); jump.textContent='Finding '+key+'…';
     try{ const r=await fetch('https://api.quran.com/api/v4/verses/by_key/'+key); if(!r.ok) throw 0; p=(await r.json()).verse.page_number||p; }
     catch(_){ jump.textContent='Could not find '+key+'. Tap to try again.'; return; }
   }
   if($('home').hidden) return;
-  wanted={key,page:p}; fromList=true; location.hash='s'+s;
+  jump.hidden=true; wanted={key,page:p}; fromList=true; location.hash='s'+s;
 }
 $('find').oninput=e=>{
   const ref=ayahRef(e.target.value), q=simple(e.target.value);
@@ -797,7 +877,7 @@ $('translation').addEventListener('change',showMode);
 let fromList=false;
 function route(){
   const s=+(location.hash.match(/^#s(\d+)$/)||[])[1];
-  stopAll(); stopAudio(); $('sheet').hidden=true; showMenu(false);
+  stopAll(); stopAudio(); $('sheet').hidden=$('saved').hidden=true; showMenu(false);
   if(s>=1&&s<=114){
     $('home').hidden=true;
     const b=wanted; wanted=null; const key=b?b.key:s+':1';
@@ -841,6 +921,9 @@ $('script').onchange=()=>{
 hidden=store.get('hidden',false)===true;
 $('speed').value=store.get('speed','1');
 $('speed').onchange=e=>{ store.set('speed',e.target.value); if(audio) audio.playbackRate=audio.defaultPlaybackRate=+e.target.value; };
+stats();
+// ask the browser not to clear what has been saved
+navigator.storage?.persist?.().catch(()=>{});
 showMode(); route();
 </script>
 </body>
