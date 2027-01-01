@@ -130,6 +130,7 @@ footer button{white-space:nowrap}
 .qcf4.peek .w .g{opacity:1}
 .qcf4 .w:is(.miss,.pron){background:color-mix(in srgb,var(--bad) 22%,transparent)}
 .indopak .w{font-family:'IndoPak','Amiri Quran',serif}
+.indopak .w.end{font-family:'Amiri Quran',serif}
 </style>
 </head>
 <body>
@@ -319,7 +320,7 @@ async function load(n,target,ch){
       if(glyph){
         const g=document.createElement('span'); g.className='g'; g.textContent=glyph; s.append(g);
         s.style.fontFamily="'qcf-"+style+'-'+fontPage(w,v)+"'";
-      } else s.textContent=(style==='indopak'&&w.text_indopak_nastaleeq)||text;
+      } else s.textContent=(style==='indopak'&&w.char_type_name!=='end'&&w.text_indopak_nastaleeq)||text; // ayah numbers stay as digits
       const ln=w.line_number;
       // banner (and basmalah) where a new surah begins
       const [su,ay]=v.verse_key.split(':').map(Number);
