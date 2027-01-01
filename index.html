@@ -176,6 +176,13 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
 .dot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tog input:checked+.dot,.tog[aria-pressed="true"] .dot{background:var(--night);color:#fff}
 .tog input:focus-visible+.dot{outline:2px solid var(--mid);outline-offset:2px}
+.sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--paper);border:1px solid var(--silver);border-radius:16px;padding:7px 8px}
+.sizes>span{grid-column:1/-1;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.65;padding:0 2px}
+.sizes button{padding:6px 2px;font-size:12px;white-space:nowrap}
+.sizes button.on{background:var(--night);color:#fff}
+#page.big .line{flex-wrap:wrap;justify-content:center;column-gap:.3em}
+.ayahs .ar{padding-left:1.45em}
+.ayahs .tr{font-size:calc(15px * var(--fs,1))}
 </style>
 </head>
 <body>
@@ -224,6 +231,10 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     <option value="3">After 3 tries</option>
     <option value="5">After 5 tries</option>
   </select></label>
+  </div>
+  <div class="sizes" role="group" aria-label="Text size">
+    <span>Text size</span>
+    <button data-size="0.85">Small</button><button data-size="1">Medium</button><button data-size="1.25">Large</button><button data-size="1.5">Extra large</button>
   </div>
   <div class="togs">
     <label class="tog"><input type="checkbox" id="strict" checked><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></span><span>Strict</span></label>
@@ -430,10 +441,19 @@ const ayahView=()=>$('view').value==='ayah';
 // translation text without footnote numbers or markup
 const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
 function fit(){
-  const box=$('page'); box.style.fontSize=''; if(ayahView()) return;
+  const box=$('page'); box.style.fontSize=''; box.classList.remove('big'); box.style.setProperty('--fs',textSize);
+  if(ayahView()){ if(textSize!==1) box.style.fontSize=28*textSize+'px'; return; }
   let size=parseFloat(getComputedStyle(box).fontSize);
   while(size>10 && (box.scrollHeight>box.clientHeight+1 || [...box.children].some(l=>l.scrollWidth>l.clientWidth+1))) box.style.fontSize=(--size)+'px';
+  // Medium fills the screen; bigger text wraps long lines and scrolls
+  if(textSize!==1){ box.classList.toggle('big',textSize>1); box.style.fontSize=size*textSize+'px'; }
 }
+let textSize=1;
+function setSize(v){
+  textSize=[0.85,1,1.25,1.5].includes(+v)?+v:1;
+  document.querySelectorAll('.sizes button').forEach(b=>{ const on=+b.dataset.size===textSize; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+}
+document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{ setSize(b.dataset.size); store.set('size',textSize); fit(); });
 function mark(){ sync(); const cur=pos>from?pos-1:pos; els.forEach((e,i)=>e.classList.toggle('cur',i===cur)); const el=els[pos]||els[pos-1]; if(!el) return;
   if(!ayahView()){ el.scrollIntoView({block:'nearest'}); return; }
   if(marks[pos]){ page=marks[pos].page; $('num').value=page; }
@@ -961,6 +981,7 @@ $('script').onchange=()=>{
   if($('home').hidden){ showMenu(false); redraw(); }
 };
 hidden=store.get('hidden',false)===true;
+setSize(store.get('size',1));
 $('speed').value=store.get('speed','1');
 $('speed').onchange=e=>{ store.set('speed',e.target.value); if(audio) audio.playbackRate=audio.defaultPlaybackRate=+e.target.value; };
 stats();
