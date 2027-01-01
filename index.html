@@ -161,6 +161,21 @@ footer button{white-space:nowrap}
 .saved-row{display:flex;gap:6px}
 .saved-row button:first-child{flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border-radius:14px}
 .saved-row span[dir=rtl]{font:20px 'Amiri Quran',serif}
+/* menu: a 2 x 3 grid of choices, then round on/off buttons like a phone's quick settings */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{display:flex;flex-direction:column;gap:2px;min-width:0;background:var(--paper);border:1px solid var(--silver);border-radius:16px;padding:7px 10px}
+.tile>span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.65}
+#menu .tile select{width:100%;min-width:0;border:0;background-color:transparent;padding:2px 0;border-radius:0;font-size:14px;font-weight:600;text-overflow:ellipsis}
+.togs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 6px;padding:10px 4px;background:var(--paper);border:1px solid var(--silver);border-radius:22px}
+.tog{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;font-size:12px;line-height:1.25;text-align:center;cursor:pointer}
+button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
+.tog[hidden]{display:none}
+.tog small{display:block;font-size:10px;opacity:.6}
+#menu .tog input{position:absolute;opacity:0;width:1px;height:1px}
+.dot{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--silver) 35%,var(--cream));color:var(--night);transition:background .2s,color .2s}
+.dot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tog input:checked+.dot,.tog[aria-pressed="true"] .dot{background:var(--night);color:#fff}
+.tog input:focus-visible+.dot{outline:2px solid var(--mid);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -185,35 +200,39 @@ footer button{white-space:nowrap}
     <option value="page">View: full page</option>
     <option value="ayah">View: ayah by ayah with translation</option>
   </select>
-  <button id="memo"></button>
-  <select id="theme" aria-label="Colour theme"></select>
-  <select id="script" aria-label="Arabic script">
-    <option value="standard">Script: Standard</option>
-    <option value="v1">Script: Madani 1405</option>
-    <option value="v2">Script: Madani 1421</option>
-    <option value="v4">Script: Madani 1441 (tajweed colours)</option>
-    <option value="indopak">Script: IndoPak</option>
-  </select>
-  <select id="translation" aria-label="English translation">
+  <div class="tiles">
+    <label class="tile"><span>Theme</span><select id="theme" aria-label="Colour theme"></select></label>
+    <label class="tile"><span>Script</span><select id="script" aria-label="Arabic script">
+    <option value="standard">Standard</option>
+    <option value="v1">Madani 1405</option>
+    <option value="v2">Madani 1421</option>
+    <option value="v4">Madani 1441 tajweed</option>
+    <option value="indopak">IndoPak</option>
+  </select></label>
+    <label class="tile"><span>Translation</span><select id="translation" aria-label="English translation">
     <option value="20">Saheeh International</option>
     <option value="85">Abdel Haleem</option>
     <option value="22">Yusuf Ali</option>
     <option value="19">Pickthall</option>
     <option value="203">Hilali &amp; Khan</option>
-  </select>
-  <select id="reciter" aria-label="Reciter"></select>
-  <select id="bookmarks" aria-label="Go to a bookmark"></select>
-  <select id="tries" aria-label="Reveal the next word after wrong attempts">
-    <option value="0">Auto-reveal: off</option>
-    <option value="1">Reveal after 1 wrong try</option>
-    <option value="3">Reveal after 3 wrong tries</option>
-    <option value="5">Reveal after 5 wrong tries</option>
-  </select>
-  <label><input type="checkbox" id="strict" checked> Strict</label>
-  <label><input type="checkbox" id="gate" checked> Ayah view: pass each ayah to move on</label>
-  <label><input type="checkbox" id="tajweed"> Tajweed colours</label>
-  <label><input type="checkbox" id="smart" checked> Tilawa listening (about 42 MB first time)</label>
-  <label><input type="checkbox" id="pron" checked> Check harakat &amp; tajweed (beta)</label>
+  </select></label>
+    <label class="tile"><span>Reciter</span><select id="reciter" aria-label="Reciter"></select></label>
+    <label class="tile"><span>Bookmarks</span><select id="bookmarks" aria-label="Go to a bookmark"></select></label>
+    <label class="tile"><span>Auto-reveal</span><select id="tries" aria-label="Reveal the next word after wrong attempts">
+    <option value="0">Off</option>
+    <option value="1">After 1 try</option>
+    <option value="3">After 3 tries</option>
+    <option value="5">After 5 tries</option>
+  </select></label>
+  </div>
+  <div class="togs">
+    <label class="tog"><input type="checkbox" id="strict" checked><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></span><span>Strict</span></label>
+    <label class="tog"><input type="checkbox" id="gate" checked><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>Pass each ayah</span></label>
+    <label class="tog"><input type="checkbox" id="tajweed"><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg></span><span>Tajweed colours</span></label>
+    <label class="tog"><input type="checkbox" id="smart" checked><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span>Tilawa<small>42 MB first time</small></span></label>
+    <label class="tog"><input type="checkbox" id="pron" checked><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 7"/><path d="M14 4l5-2"/></svg></span><span>Check harakat<small>beta</small></span></label>
+    <button id="memo" class="tog"><span class="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/><path d="M9 10l2 2 4-4"/></svg></span><span>Memorised</span></button>
+  </div>
 </div>
 <main id="page"></main>
 <footer>
@@ -655,7 +674,7 @@ $('juz').onchange=e=>{const j=+e.target.value; pause(); load(JUZ_PAGE[j-1],m=>m.
 const RECITERS=[['Mishary Alafasy','Alafasy_128kbps'],['Abdur-Rahman As-Sudais','Abdurrahmaan_As-Sudais_192kbps'],['Saud Ash-Shuraim','Saood_ash-Shuraym_128kbps'],['Al-Husary','Husary_128kbps'],['Al-Husary (teaching)','Husary_Muallim_128kbps'],['Al-Minshawi','Minshawy_Murattal_128kbps'],['Al-Minshawi (Mujawwad)','Minshawy_Mujawwad_192kbps'],['Abdul Basit','Abdul_Basit_Murattal_192kbps'],['Abdul Basit (Mujawwad)','Abdul_Basit_Mujawwad_128kbps'],['Maher Al-Muaiqly','MaherAlMuaiqly128kbps'],['Saad Al-Ghamdi','Ghamadi_40kbps'],['Abu Bakr Ash-Shatri','Abu_Bakr_Ash-Shaatree_128kbps'],['Hani Ar-Rifai','Hani_Rifai_192kbps'],['Ahmed Al-Ajmi','ahmed_ibn_ali_al_ajamy_128kbps'],['Yasser Ad-Dosari','Yasser_Ad-Dussary_128kbps'],['Nasser Al-Qatami','Nasser_Alqatami_128kbps'],['Abdullah Basfar','Abdullah_Basfar_192kbps'],['Ali Al-Hudhaify','Hudhaify_128kbps'],['Muhammad Ayyub','Muhammad_Ayyoub_128kbps'],['Muhammad Jibreel','Muhammad_Jibreel_128kbps']];
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('hifz.'+k))??d}catch(_){return d}},set(k,v){try{localStorage.setItem('hifz.'+k,JSON.stringify(v))}catch(_){}}};
 for(const id of ['reciter','sreciter']){
-  RECITERS.forEach(([n,f])=>$(id).add(new Option('Reciter: '+n,f)));
+  RECITERS.forEach(([n,f])=>$(id).add(new Option(id==='reciter'?n:'Reciter: '+n,f)));
   $(id).value=store.get('reciter',RECITERS[0][1]);
   $(id).onchange=e=>{ $('reciter').value=$('sreciter').value=e.target.value; store.set('reciter',e.target.value); stopAudio(); };
 }
@@ -713,7 +732,7 @@ function decorate(){
 }
 function listBookmarks(){
   const box=$('bookmarks'), list=store.get('bookmarks',[]); box.length=0;
-  box.add(new Option(list.length?'Go to a bookmark…':'No bookmarks yet',''));
+  box.add(new Option(list.length?'Choose…':'None yet',''));
   list.forEach(b=>{ const [s,a]=b.key.split(':'); box.add(new Option(SURAHS[s-1]+' : '+a,b.key)); });
 }
 $('bookmarks').onchange=e=>{ const b=store.get('bookmarks',[]).find(b=>b.key===e.target.value); e.target.value=''; if(!b) return; showMenu(false); pause();
@@ -814,7 +833,10 @@ function percent(){
   const n=[...memorised()].reduce((sum,s)=>sum+AYAHS[s-1],0), p=100*n/6236;
   return (n&&p<10?p.toFixed(1):Math.floor(p))+'%';
 }
-function memoLabel(){ const done=memorised().has(chapter); $('memo').textContent=done?'✓ '+SURAHS[chapter-1]+' memorised':'Mark '+SURAHS[chapter-1]+' as memorised'; }
+function memoLabel(){
+  const done=memorised().has(chapter); $('memo').setAttribute('aria-pressed',done);
+  $('memo').setAttribute('aria-label',done?SURAHS[chapter-1]+' memorised. Press and hold to remove.':'Mark '+SURAHS[chapter-1]+' as memorised');
+}
 function toggleMemo(s){
   const set=memorised(); set.has(s)?set.delete(s):set.add(s); store.set('memorised',[...set]); stats();
 }
@@ -927,7 +949,7 @@ function theme(i){
   s.setProperty('--tile',getComputedStyle(document.documentElement).getPropertyValue('--tile').replace(/stroke='%23[0-9a-f]{6}'/,`stroke='%23${silver}'`));
   document.querySelector('meta[name=theme-color]').content='#'+night;
 }
-THEMES.forEach((x,i)=>$('theme').add(new Option('Theme: '+x[0],i)));
+THEMES.forEach((x,i)=>$('theme').add(new Option(x[0],i)));
 const DEFAULT_THEME=7; // Dusty blue & stone, unless another has been chosen
 let chosen=DEFAULT_THEME;
 try{ const saved=localStorage.getItem('hifz.theme'); if(saved!==null&&THEMES[+saved]) chosen=+saved; }catch(e){}
