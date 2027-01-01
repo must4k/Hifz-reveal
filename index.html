@@ -432,7 +432,8 @@ async function load(n,target,ch){
       const i=words.length; words.push(norm(w.text_imlaei||w.text_uthmani||w.text)); els.push(s);
       marks.push({key:v.verse_key,surah:su,ayah:ay,juz:v.juz_number,page:v.page_number||page});
       index.set(v.verse_key+':'+(w.position||k+1),i);
-      s.dataset.id=v.verse_key+':'+(w.position||k+1); s.dataset.audio=w.audio_url||'';
+      s.dataset.id=v.verse_key+':'+(w.position||k+1); // not w.audio_url: it counts pause marks as words, so after one it names the next word's clip
+      s.dataset.audio='wbw/'+[su,ay,w.position||k+1].map(n=>String(n).padStart(3,'0')).join('_')+'.mp3';
       if(style==='standard'&&tj.length===count){ s.textContent=''; for(const [text,rule] of tj[k]){ const c=document.createElement('span'); c.className=rule; c.textContent=text; s.append(c); } }
       k++;
       s.onclick=()=>tapWord(i);
