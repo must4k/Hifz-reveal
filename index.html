@@ -144,10 +144,15 @@ footer button{white-space:nowrap}
 #stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
 #stats button{background:var(--paper);color:var(--night);padding:6px 4px;font-size:12px}
 #stats b{display:block;font-size:19px;line-height:1.4}
-#list li{display:flex;gap:6px}
-#list li>button:first-child{flex:1;min-width:0}
-#list .tick{width:46px;flex:none;justify-content:center;padding:0;font-size:18px;color:var(--silver)}
-#list .tick.done{background:var(--night);color:#fff}
+#list li{position:relative}
+#list li>button:first-child{padding-right:58px}
+#list .tick{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:36px;height:36px;padding:0;justify-content:center;border:2px solid var(--silver);border-radius:50%;font-size:17px;color:var(--silver)}
+#list .tick.done{background:var(--night);border-color:var(--night);color:#fff}
+.tick,#memo,.saved-row button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:11;background:var(--night);color:#fff;border-radius:20px;padding:8px 16px;font-size:13px;white-space:nowrap}
+#toast[hidden]{display:none}
+/* hidden mode: ayahs not yet started all take one line */
+#page.ayahs:not(.peek) .ayah:not(:has(.w:not(.end):is(.on,.heard,.miss), .w.cur:not(:first-child))) .ar{height:2em;overflow:hidden}
 #saved{position:fixed;inset:0;z-index:10;background:#0006;display:flex;align-items:flex-end}
 #saved[hidden]{display:none}
 #savednote{font-size:13px;opacity:.75}
@@ -223,6 +228,7 @@ footer button{white-space:nowrap}
     <p id="savednote"></p><div id="savedrows"></div>
   </div>
 </div>
+<div id="toast" role="status" hidden></div>
 <div id="sheet" hidden>
   <div class="card" role="dialog" aria-label="Word options">
     <div class="top"><strong id="stitle"></strong><button id="smiss"><span class="bang">!</span> Error</button><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
@@ -819,7 +825,20 @@ function stats(){
   $('pct').textContent=percent();
   items.forEach((li,i)=>{ const b=li.querySelector('.tick'), on=set.has(i+1); b.classList.toggle('done',on); b.setAttribute('aria-pressed',on); });
 }
-$('memo').onclick=()=>{ toggleMemo(chapter); memoLabel(); };
+let toastTimer=null;
+const toast=text=>{ $('toast').textContent=text; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true,2000); };
+// a tap adds; removing takes a press and hold, so it can't happen by accident
+function holdToRemove(el,done,toggle){
+  let timer=null, used=false;
+  el.addEventListener('pointerdown',()=>{ used=false; clearTimeout(timer); if(done()) timer=setTimeout(()=>{ used=true; toggle(); navigator.vibrate?.(30); toast('Removed'); },600); });
+  for(const n of ['pointerup','pointerleave','pointercancel']) el.addEventListener(n,()=>clearTimeout(timer));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.onclick=e=>{
+    if(used){ used=false; return; }
+    if(!done()||e.detail===0) toggle(); else toast('Press and hold to remove'); // detail 0: keyboard
+  };
+}
+holdToRemove($('memo'),()=>memorised().has(chapter),()=>{ toggleMemo(chapter); memoLabel(); });
 let shownList=null;
 function openList(kind){
   shownList=kind;
@@ -829,6 +848,7 @@ function openList(kind){
     const b=document.createElement('button'), x=document.createElement('button'), a=document.createElement('span'), w=document.createElement('span');
     a.textContent=label; w.textContent=arabic; w.dir='rtl'; b.append(a,w); b.onclick=()=>{ $('saved').hidden=true; open(); };
     x.textContent='✕'; x.setAttribute('aria-label','Remove '+label); x.onclick=()=>{ remove(); stats(); listBookmarks(); openList(kind); };
+    if(kind==='memorised') holdToRemove(x,()=>memorised().has(+label.split('.')[0]),()=>{ remove(); openList(kind); });
     d.append(b,x); rows.append(d);
   };
   const without=(key,test)=>store.set(key,store.get(key,[]).filter(v=>!test(v)));
@@ -850,7 +870,7 @@ $('savedclose').onclick=()=>$('saved').hidden=true;
 $('saved').onclick=e=>{ if(e.target===$('saved')) $('saved').hidden=true; };
 items.forEach((li,i)=>{
   const b=document.createElement('button'); b.className='tick'; b.textContent='✓'; b.setAttribute('aria-label','Mark '+SURAHS[i]+' as memorised');
-  b.onclick=()=>toggleMemo(i+1); li.append(b);
+  holdToRemove(b,()=>memorised().has(i+1),()=>toggleMemo(i+1)); li.append(b);
 });
 const ayahRef=text=>{ const m=text.match(/^\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\s*$/); if(!m) return null; const s=+m[1], a=+m[2]; return s>=1&&s<=114&&a>=1&&a<=(counts[s-1]||286)?{s,a}:null; };
 const jump=document.createElement('button'); jump.id='jump'; jump.hidden=true; $('list').before(jump);
