@@ -799,17 +799,17 @@ async function openSheet(el){
   $('strname').textContent='Translation · '+tr.options[tr.selectedIndex].text;
   $('strans').textContent='Loading…'; $('slit').textContent=''; $('shear').disabled=!picked.audio;
   labels(); showMenu(false); $('sheet').hidden=false;
-  document.querySelector('#sheet .card').scrollTop=0; showTafsir();
+  document.querySelector('#sheet .card').scrollTop=0; showTafsir(); centreWord();
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?language=en&words=true&translations=${tr.value},57`);
     if(!r.ok) throw 0;
     const verse=(await r.json()).verse, list=verse.translations||[];
     if(picked.id!==id) return;
     const word=(verse.words||[]).find((w,k)=>w.char_type_name!=='end'&&String(w.position||k+1)===id.split(':')[2]);
-    $('sdef').textContent=word?.translation?.text||'No definition';
+    $('sdef').textContent=word?.translation?.text||'No definition'; centreWord();
     const text=n=>list.find(x=>String(x.resource_id)===n)?.text;
     $('strans').textContent=plain(text(tr.value)); $('slit').textContent=text('57')?plain(text('57')):'Not available.';
-  }catch(_){ if(picked.id===id){ $('strans').textContent='Could not load the translation.'; $('sdef').textContent='Definition unavailable'; } }
+  }catch(_){ if(picked.id===id){ $('strans').textContent='Could not load the translation.'; $('sdef').textContent='Definition unavailable'; centreWord(); } }
 }
 // English tafsir from the spa5k/tafsir_api collection, one file per ayah.
 async function showTafsir(){
@@ -832,6 +832,19 @@ $('tafs').onclick=e=>{
   const failed=$('ttext').textContent.startsWith('Could not');
   store.set('tafsir',store.get('tafsir','')===b.dataset.t&&!failed?'':b.dataset.t); showTafsir();
 };
+// Arabic marks make the letters sit off-centre in their line box, so line up the drawn shape itself with the meaning beside it.
+function centreWord(){
+  const w=$('sword'), d=$('sdef'), mark=document.createElement('i');
+  w.style.transform='';
+  mark.style.cssText='display:inline-block;width:0;height:0';
+  w.appendChild(mark); const base=mark.getBoundingClientRect().bottom; mark.remove();
+  const c=document.createElement('canvas').getContext('2d'), cs=getComputedStyle(w);
+  c.font=`${cs.fontSize} ${cs.fontFamily}`; c.direction='rtl';
+  const m=c.measureText(w.textContent), r=d.getBoundingClientRect();
+  const ink=base+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2;
+  w.style.transform=`translateY(${r.top+r.height/2-ink}px)`;
+}
+document.fonts.addEventListener('loadingdone',()=>{ if(!$('sheet').hidden) centreWord(); });
 const closeSheet=()=>{ $('sheet').hidden=true; stopAudio(); };
 $('sclose').onclick=closeSheet;
 $('sheet').onclick=e=>{ if(e.target===$('sheet')) closeSheet(); };
