@@ -149,9 +149,10 @@ footer button{white-space:nowrap}
 .indopak .w{font-family:'IndoPak','Amiri Quran',serif}
 .indopak .w.end{font-family:'Amiri Quran',serif}
 /* Noorani print style, with ruled lines */
-.noorani .w,.noorani .bsm{font-family:'Noorehuda','Amiri Quran',serif}
+/* cv78 draws the sukun as ^, as in Bangladeshi Nurani prints */
+.noorani .w,.noorani .bsm{font-family:'Nurani','Amiri Quran',serif;font-feature-settings:'cv78' 1}
 .noorani .w.end{font-family:'Amiri Quran',serif}
-#page.noorani .line,#page.noorani>.bsm{border-bottom:1px solid color-mix(in srgb,var(--ink) 35%,transparent)}
+#page.noorani .line,#page.noorani>.bsm{border-bottom:1.5px solid color-mix(in srgb,var(--ink) 75%,transparent)}
 #jump{width:100%;margin:8px 0;font-weight:700}
 #jump[hidden]{display:none}
 #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
@@ -422,7 +423,7 @@ async function load(n,target,ch){
     try{
       if(cfg.code) await Promise.all([...new Set(data.verses.flatMap(v=>v.words.map(w=>fontPage(w,v))))].map(p=>loadFont('qcf-'+style+'-'+p,qcfUrl(style,p))));
       if(style==='indopak') await loadFont('IndoPak',FONTS+'nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2');
-      if(style==='noorani') await loadFont('Noorehuda','lib/fonts/noorehuda.ttf');
+      if(style==='noorani') await loadFont('Nurani','lib/fonts/ScheherazadeNew-Bold.ttf');
     }catch(_){ fontError=true; style='standard'; }
     if(id!==loadId) return;
     const lines=new Map(), byAyah=ayahView(); let headed=0;
@@ -516,7 +517,7 @@ function loadTr(id,su){
 // translation text without footnote numbers or markup
 const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
 // Width of a long mushaf line in ems, measured over all 604 pages. One figure per script keeps the text the same size on every page.
-const LINE_EM={standard:18,indopak:18,noorani:18,v1:15,v2:17,v4:17};
+const LINE_EM={standard:18,indopak:18,noorani:20,v1:15,v2:17,v4:17};
 function fit(){
   const box=$('page'); box.style.fontSize=''; box.classList.remove('big'); box.style.setProperty('--fs',textSize);
   box.querySelectorAll('.line').forEach(l=>{ l.style.width=l.style.transform=''; });
