@@ -100,6 +100,11 @@ footer button{white-space:nowrap}
 #smiss{color:var(--bad);border-color:var(--bad)}
 .card h3{margin:6px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
 .card p{margin:4px 0;line-height:1.5}
+#tafs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#tafs button{padding:8px 6px;font-size:13px;line-height:1.3;border-radius:12px}
+#tafs button.on{background:var(--night);color:#fff;border-color:var(--night)}
+#ttext:empty{display:none}
+#ttext p{margin:0 0 10px;white-space:pre-line;overflow-wrap:anywhere}
 #back{flex:none;padding:8px 14px;font-size:20px;line-height:1}
 #modes{flex:none;display:flex;justify-content:center;padding:0 8px}
 #modes button{flex:1;max-width:200px;padding:6px;border-radius:0}
@@ -282,6 +287,14 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     </select>
     <h3 id="strname"></h3><p id="strans"></p>
     <details><summary>Transliteration</summary><p id="slit"></p></details>
+    <h3>Tafsir · English</h3>
+    <div id="tafs">
+      <button data-t="en-tafsir-al-mukhtasar" aria-pressed="false">A Brief Explanation (Al-Mukhtasar)</button>
+      <button data-t="en-tafisr-ibn-kathir" aria-pressed="false">Tafsir Ibn Kathir</button>
+      <button data-t="en-tazkirul-quran" aria-pressed="false">Tazkirul Quran</button>
+      <button data-t="en-tafsir-maarif-ul-quran" aria-pressed="false">Ma'ariful Qur'an</button>
+    </div>
+    <div id="ttext" aria-live="polite"></div>
   </div>
 </div>
 <script>
@@ -784,6 +797,7 @@ async function openSheet(el){
   $('strname').textContent='Translation · '+tr.options[tr.selectedIndex].text;
   $('strans').textContent='Loading…'; $('slit').textContent=''; $('shear').disabled=!picked.audio;
   labels(); showMenu(false); $('sheet').hidden=false;
+  document.querySelector('#sheet .card').scrollTop=0; showTafsir();
   try{
     const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?translations=${tr.value},57`);
     if(!r.ok) throw 0;
@@ -793,6 +807,27 @@ async function openSheet(el){
     $('strans').textContent=plain(text(tr.value)); $('slit').textContent=text('57')?plain(text('57')):'Not available.';
   }catch(_){ if(picked.key===key) $('strans').textContent='Could not load the translation.'; }
 }
+// English tafsir from the spa5k/tafsir_api collection, one file per ayah.
+async function showTafsir(){
+  const which=store.get('tafsir',''), key=picked.key, box=$('ttext');
+  for(const b of $('tafs').children){ const on=b.dataset.t===which; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }
+  const para=t=>{ const p=document.createElement('p'); p.dir='auto'; p.textContent=t; return p; };
+  if(!which){ box.replaceChildren(); return; }
+  box.replaceChildren(para('Loading tafsir…'));
+  const stale=()=>picked.key!==key||store.get('tafsir','')!==which;
+  try{
+    const r=await fetch(`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@v1.4.1/tafsir/${which}/${key.replace(':','/')}.json`);
+    if(!r.ok&&r.status!==404) throw 0;
+    const text=r.ok?((await r.json()).text||'').trim():'';
+    if(stale()) return;
+    box.replaceChildren(...(text?text.split(/\n{2,}/):['No separate commentary for this ayah in this tafsir. It may be covered under an earlier ayah.']).map(para));
+  }catch(_){ if(!stale()) box.replaceChildren(para('Could not load the tafsir. Check your connection and tap it again.')); }
+}
+$('tafs').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const failed=$('ttext').textContent.startsWith('Could not');
+  store.set('tafsir',store.get('tafsir','')===b.dataset.t&&!failed?'':b.dataset.t); showTafsir();
+};
 const closeSheet=()=>{ $('sheet').hidden=true; stopAudio(); };
 $('sclose').onclick=closeSheet;
 $('sheet').onclick=e=>{ if(e.target===$('sheet')) closeSheet(); };
