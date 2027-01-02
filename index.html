@@ -137,7 +137,9 @@ footer button{white-space:nowrap}
 .head.ptop{background:none;color:var(--night);border-width:0 0 2px;border-radius:0;font-size:12px}
 .top button{padding:7px 10px;font-size:14px;white-space:nowrap}
 #stitle{flex:1;min-width:0;font-size:15px}
-#sword{display:block;text-align:center}
+#wordrow{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:16px;text-align:center}
+#sword{display:block}
+#sdef{font-size:20px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
 #smiss .bang{display:inline-block;width:1.15em;height:1.15em;line-height:1.1em;border:1.5px solid var(--bad);border-radius:50%;font-weight:700;text-align:center}
 #smiss.marked{background:color-mix(in srgb,var(--bad) 14%,transparent)}
 #smiss.marked .bang{background:var(--bad);color:#fff}
@@ -276,7 +278,7 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
 <div id="sheet" hidden>
   <div class="card" role="dialog" aria-label="Word options">
     <div class="top"><strong id="stitle"></strong><button id="smiss"><span class="bang">!</span> Error</button><button id="sbook">Bookmark</button><button id="sclose" aria-label="Close">✕</button></div>
-    <span id="sword" dir="rtl"></span>
+    <div id="wordrow"><span id="sword" dir="rtl" lang="ar"></span><span id="sdef" aria-live="polite"></span></div>
     <div class="acts">
       <button id="shear"><b>▶</b>Hear word</button><button id="sfrom"><b>▶▶</b>Play from here</button><button id="srecite"><b>🎙</b>Recite from here</button>
     </div>
@@ -793,19 +795,21 @@ function labels(){
 async function openSheet(el){
   const id=el.dataset.id, [s,a]=id.split(':'), key=s+':'+a, tr=$('translation');
   picked={id,key,audio:el.dataset.audio};
-  $('stitle').textContent=SURAHS[s-1]+' : '+a; $('sword').textContent=el.dataset.text;
+  $('stitle').textContent=SURAHS[s-1]+' : '+a; $('sword').textContent=el.dataset.text; $('sdef').textContent='…';
   $('strname').textContent='Translation · '+tr.options[tr.selectedIndex].text;
   $('strans').textContent='Loading…'; $('slit').textContent=''; $('shear').disabled=!picked.audio;
   labels(); showMenu(false); $('sheet').hidden=false;
   document.querySelector('#sheet .card').scrollTop=0; showTafsir();
   try{
-    const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?translations=${tr.value},57`);
+    const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?language=en&words=true&translations=${tr.value},57`);
     if(!r.ok) throw 0;
-    const list=(await r.json()).verse.translations||[];
-    if(picked.key!==key) return;
+    const verse=(await r.json()).verse, list=verse.translations||[];
+    if(picked.id!==id) return;
+    const word=(verse.words||[]).find((w,k)=>w.char_type_name!=='end'&&String(w.position||k+1)===id.split(':')[2]);
+    $('sdef').textContent=word?.translation?.text||'No definition';
     const text=n=>list.find(x=>String(x.resource_id)===n)?.text;
     $('strans').textContent=plain(text(tr.value)); $('slit').textContent=text('57')?plain(text('57')):'Not available.';
-  }catch(_){ if(picked.key===key) $('strans').textContent='Could not load the translation.'; }
+  }catch(_){ if(picked.id===id){ $('strans').textContent='Could not load the translation.'; $('sdef').textContent='Definition unavailable'; } }
 }
 // English tafsir from the spa5k/tafsir_api collection, one file per ayah.
 async function showTafsir(){
