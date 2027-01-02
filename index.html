@@ -63,7 +63,7 @@ header select{flex:1;min-width:0;max-width:none;padding:8px 10px}
 #page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:space-between;margin:4px auto 8px;padding:8px 10px;font-size:min(5.6vw,28px)}
 #page>*{flex:none}
 .line{line-height:1.8;align-items:center}
-.line .w{line-height:1.6;margin:0}
+.line .w{line-height:1.6;margin:0;padding:0 1px}
 .head{margin:2px 0;line-height:1.7;font-size:14px}
 .bsm{line-height:1.7}
 footer{position:static;flex:none;padding:4px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
@@ -504,14 +504,25 @@ function loadTr(id,su){
 }
 // translation text without footnote numbers or markup
 const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
+// Width of a long mushaf line in ems, measured over all 604 pages. One figure per script keeps the text the same size on every page.
+const LINE_EM={standard:18,indopak:18,v1:15,v2:17,v4:17};
 function fit(){
   const box=$('page'); box.style.fontSize=''; box.classList.remove('big'); box.style.setProperty('--fs',textSize);
+  box.querySelectorAll('.line').forEach(l=>{ l.style.width=l.style.transform=''; });
   if(ayahView()){ if(textSize!==1) box.style.fontSize=28*textSize+'px'; return; }
-  let size=parseFloat(getComputedStyle(box).fontSize);
-  while(size>10 && (box.scrollHeight>box.clientHeight+1 || [...box.children].some(l=>l.scrollWidth>l.clientWidth+1))) box.style.fontSize=(--size)+'px';
-  // Small fills the screen; bigger text wraps long lines and scrolls
-  if(textSize!==1){ box.classList.toggle('big',textSize>1); box.style.fontSize=size*textSize+'px'; }
+  const cs=getComputedStyle(box);
+  const w=box.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight), h=box.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  // the screen decides the size, never the words on this page: a line's width, or 15 lines plus the heading
+  const size=Math.max(10,Math.floor(2*Math.min(28,(w-20)/(LINE_EM[$('script').value]||18),(h-40)/27))/2);
+  box.style.fontSize=size*textSize+'px';
+  // bigger text wraps and scrolls; at Small, the few extra-long lines are narrowed to fit
+  if(textSize>1){ box.classList.add('big'); return; }
+  box.querySelectorAll('.line').forEach(l=>{
+    const full=l.scrollWidth, room=l.clientWidth;
+    if(full>room+1){ l.style.width=full+'px'; l.style.transformOrigin='right center'; l.style.transform=`scaleX(${room/full})`; }
+  });
 }
+document.fonts.addEventListener('loadingdone',()=>{ if($('home').hidden&&!ayahView()) fit(); });
 let textSize=1;
 function setSize(v){
   textSize=[1,1.25,1.5,1.75].includes(+v)?+v:1;
