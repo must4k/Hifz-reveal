@@ -148,11 +148,6 @@ footer button{white-space:nowrap}
 .qcf4 .w:is(.miss,.pron){background:color-mix(in srgb,var(--bad) 22%,transparent)}
 .indopak .w{font-family:'IndoPak','Amiri Quran',serif}
 .indopak .w.end{font-family:'Amiri Quran',serif}
-/* Noorani print style, with ruled lines */
-/* cv78 draws the sukun as ^, as in Bangladeshi Nurani prints */
-.noorani .w,.noorani .bsm{font-family:'Nurani','Amiri Quran',serif;font-feature-settings:'cv78' 1}
-.noorani .w.end{font-family:'Amiri Quran',serif}
-#page.noorani .line,#page.noorani>.bsm{border-bottom:1.5px solid color-mix(in srgb,var(--ink) 75%,transparent)}
 #jump{width:100%;margin:8px 0;font-weight:700}
 #jump[hidden]{display:none}
 #stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
@@ -247,7 +242,6 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     <option value="v2">Madani 1421</option>
     <option value="v4">Madani 1441 tajweed</option>
     <option value="indopak">IndoPak</option>
-    <option value="noorani">Noorani (Bangladesh)</option>
   </select></label>
     <label class="tile"><span>Translation</span><select id="translation" aria-label="English translation">
     </select></label>
@@ -390,7 +384,7 @@ async function getVerses(url){
 }
 // fonts come from the Quran Foundation: one per page for the Madani prints
 const FONTS='https://verses.quran.foundation/fonts/quran/hafs/';
-const SCRIPTS={standard:{mushaf:2},v1:{mushaf:2,code:'v1'},v2:{mushaf:1,code:'v2'},v4:{mushaf:19,code:'v2'},indopak:{mushaf:2},noorani:{mushaf:2}};
+const SCRIPTS={standard:{mushaf:2},v1:{mushaf:2,code:'v1'},v2:{mushaf:1,code:'v2'},v4:{mushaf:19,code:'v2'},indopak:{mushaf:2}};
 const fonts=new Map();
 function loadFont(name,url){
   if(!fonts.has(name)){
@@ -408,7 +402,7 @@ async function load(n,target,ch){
   const id=++loadId; stopAudio(); showState(); words=[]; els=[]; marks=[]; index=new Map(); pos=from=0; base={}; triesAt=-1; cancelJudge(); $('page').textContent=''; say('Loading page…');
   try{
     let style=$('script').value; const cfg=SCRIPTS[style]||SCRIPTS.standard;
-    const extra=cfg.code?`,code_${cfg.code},${cfg.code}_page`:style==='indopak'?',text_indopak_nastaleeq':style==='noorani'?',text_indopak':'';
+    const extra=cfg.code?`,code_${cfg.code},${cfg.code}_page`:style==='indopak'?',text_indopak_nastaleeq':'';
     const ids=chosenTr(), others=ayahView()?Promise.all(ids.map(t=>isQdc(t)?null:loadTr(t,chapter))):null;
     const query=`?words=true&word_fields=text_uthmani,text_imlaei${extra}&fields=text_uthmani_tajweed&per_page=50&mushaf=${cfg.mushaf}${ayahView()&&ids.some(isQdc)?'&translations='+ids.filter(isQdc):''}`;
     const by=ayahView()?'by_chapter/'+chapter:'by_page/'+page;
@@ -423,14 +417,12 @@ async function load(n,target,ch){
     try{
       if(cfg.code) await Promise.all([...new Set(data.verses.flatMap(v=>v.words.map(w=>fontPage(w,v))))].map(p=>loadFont('qcf-'+style+'-'+p,qcfUrl(style,p))));
       if(style==='indopak') await loadFont('IndoPak',FONTS+'nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2');
-      if(style==='noorani') await loadFont('Nurani','lib/fonts/ScheherazadeNew-Bold.ttf');
     }catch(_){ fontError=true; style='standard'; }
     if(id!==loadId) return;
     const lines=new Map(), byAyah=ayahView(); let headed=0;
     $('page').classList.toggle('qcf',/^v/.test(style));
     $('page').classList.toggle('qcf4',style==='v4');
     $('page').classList.toggle('indopak',style==='indopak');
-    $('page').classList.toggle('noorani',style==='noorani');
     $('page').classList.toggle('ayahs',byAyah);
     for(const v of data.verses){
       const tj=tajweedWords(v.text_uthmani_tajweed), count=v.words.filter(w=>w.char_type_name!=='end').length;
@@ -443,11 +435,7 @@ async function load(n,target,ch){
       if(glyph){
         const g=document.createElement('span'); g.className='g'; g.textContent=glyph; s.append(g);
         s.style.fontFamily="'qcf-"+style+'-'+fontPage(w,v)+"'";
-      } else {
-        // ayah numbers stay as digits; private-use marks only exist in other fonts
-        const own=w.char_type_name!=='end'&&(style==='indopak'?w.text_indopak_nastaleeq:style==='noorani'&&w.text_indopak?.replace(/[\uE000-\uF8FF]/g,''));
-        s.textContent=own||text;
-      }
+      } else s.textContent=(style==='indopak'&&w.char_type_name!=='end'&&w.text_indopak_nastaleeq)||text; // ayah numbers stay as digits
       const ln=w.line_number;
       // banner (and basmalah) where a new surah begins
       const [su,ay]=v.verse_key.split(':').map(Number);
@@ -456,7 +444,7 @@ async function load(n,target,ch){
       if(w===v.words[0] && (ay===1||pg!==headed)){
         headed=pg;
         const h=document.createElement('div'); h.className=ay===1?'head':'head ptop'; h.textContent=ay===1?'۞ Surah '+about(su,pg)+' ۞':about(su,pg); $('page').append(h);
-        if(ay===1&&su!==1&&su!==9){ const b=document.createElement('div'); b.className='bsm'; b.textContent=style==='noorani'?'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ':'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'; $('page').append(b); }
+        if(ay===1&&su!==1&&su!==9){ const b=document.createElement('div'); b.className='bsm'; b.textContent='بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'; $('page').append(b); }
       }
       const group=byAyah?v.verse_key:ln;
       if(!lines.has(group)){
@@ -517,7 +505,7 @@ function loadTr(id,su){
 // translation text without footnote numbers or markup
 const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
 // Width of a long mushaf line in ems, measured over all 604 pages. One figure per script keeps the text the same size on every page.
-const LINE_EM={standard:18,indopak:18,noorani:20,v1:15,v2:17,v4:17};
+const LINE_EM={standard:18,indopak:18,v1:15,v2:17,v4:17};
 function fit(){
   const box=$('page'); box.style.fontSize=''; box.classList.remove('big'); box.style.setProperty('--fs',textSize);
   box.querySelectorAll('.line').forEach(l=>{ l.style.width=l.style.transform=''; });
