@@ -190,6 +190,11 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
 #page.big .line{flex-wrap:wrap;justify-content:center;column-gap:.3em}
 .ayahs .ar{padding-left:1.45em}
 .ayahs .tr{font-size:calc(15px * var(--fs,1))}
+.tr small{display:block;margin-top:6px;font-size:.75em;font-weight:700;opacity:.65}
+#moretr{background:var(--paper);border:1px solid var(--silver);border-radius:18px;padding:10px 14px}
+#moretr p{margin:6px 0;font-size:12px;opacity:.7}
+#moretr label{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px}
+#moretr input{width:18px;height:18px;accent-color:var(--night)}
 #sword{font-size:56px;line-height:1.9}
 .acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .acts button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:16px;font-size:12px;white-space:nowrap;min-width:0}
@@ -233,12 +238,7 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     <option value="indopak">IndoPak</option>
   </select></label>
     <label class="tile"><span>Translation</span><select id="translation" aria-label="English translation">
-    <option value="20">Saheeh International</option>
-    <option value="85">Abdel Haleem</option>
-    <option value="22">Yusuf Ali</option>
-    <option value="19">Pickthall</option>
-    <option value="203">Hilali &amp; Khan</option>
-  </select></label>
+    </select></label>
     <label class="tile"><span>Reciter</span><select id="reciter" aria-label="Reciter"></select></label>
     <label class="tile"><span>Bookmarks</span><select id="bookmarks" aria-label="Go to a bookmark"></select></label>
     <label class="tile"><span>Auto-reveal</span><select id="tries" aria-label="Reveal the next word after wrong attempts">
@@ -248,6 +248,7 @@ button.tog{background:none;border:0;padding:0;color:inherit;font-family:inherit}
     <option value="5">After 5 tries</option>
   </select></label>
   </div>
+  <details id="moretr"><summary>Show several translations <span id="trcount"></span></summary><p>For ayah by ayah. The one above shows first.</p><div id="trlist"></div></details>
   <div class="sizes" role="group" aria-label="Text size">
     <span>Text size</span>
     <button data-size="0.85">Small</button><button data-size="1">Medium</button><button data-size="1.25">Large</button><button data-size="1.5">Extra large</button>
@@ -394,7 +395,8 @@ async function load(n,target,ch){
   try{
     let style=$('script').value; const cfg=SCRIPTS[style]||SCRIPTS.standard;
     const extra=cfg.code?`,code_${cfg.code},${cfg.code}_page`:style==='indopak'?',text_indopak_nastaleeq':'';
-    const query=`?words=true&word_fields=text_uthmani,text_imlaei${extra}&fields=text_uthmani_tajweed&per_page=50&mushaf=${cfg.mushaf}${ayahView()?'&translations='+$('translation').value:''}`;
+    const ids=chosenTr(), others=ayahView()?Promise.all(ids.map(t=>isQdc(t)?null:loadTr(t,chapter))):null;
+    const query=`?words=true&word_fields=text_uthmani,text_imlaei${extra}&fields=text_uthmani_tajweed&per_page=50&mushaf=${cfg.mushaf}${ayahView()&&ids.some(isQdc)?'&translations='+ids.filter(isQdc):''}`;
     const by=ayahView()?'by_chapter/'+chapter:'by_page/'+page;
     const data=await getVerses('https://api.quran.com/api/v4/verses/'+by+query);
     // long surahs come 50 ayahs at a time
@@ -402,6 +404,7 @@ async function load(n,target,ch){
     const rest=await Promise.all(Array.from({length:more-1},(_,k)=>getVerses('https://api.quran.com/api/v4/verses/'+by+query+'&page='+(k+2))));
     rest.forEach(d=>data.verses.push(...d.verses));
     const fontPage=(w,v)=>w[cfg.code+'_page']||w.page_number||v.page_number||page;
+    const extraText=(await others)||[];
     let fontError=false;
     try{
       if(cfg.code) await Promise.all([...new Set(data.verses.flatMap(v=>v.words.map(w=>fontPage(w,v))))].map(p=>loadFont('qcf-'+style+'-'+p,qcfUrl(style,p))));
@@ -441,7 +444,13 @@ async function load(n,target,ch){
         if(byAyah){
           d.className='ayah';
           const ar=document.createElement('div'); ar.className='ar';
-          const tr=document.createElement('div'); tr.className='tr'; tr.textContent=ay+'. '+plain(v.translations?.[0]?.text);
+          const tr=document.createElement('div'); tr.className='tr';
+          ids.forEach((t,n)=>{
+            const list=v.translations||[];
+            const text=isQdc(t)?plain((list.find(x=>String(x.resource_id)===t)||(ids.length===1?list[0]:null))?.text):extraText[n]?plain(extraText[n].get(ay)):'Could not load this translation.';
+            if(ids.length>1){ const h=document.createElement('small'); h.textContent=trName(t); tr.append(h); }
+            const p=document.createElement('div'); p.textContent=ay+'. '+text; tr.append(p);
+          });
           d.append(ar); d.append(tr); $('page').append(d); lines.set(group,ar);
         } else { d.className='line'; $('page').append(d); lines.set(group,d); }
       }
@@ -464,6 +473,27 @@ async function load(n,target,ch){
   }catch(e){ if(id===loadId) say('Could not load the page ('+e.message+'). Check your connection.'); }
 }
 const ayahView=()=>$('view').value==='ayah';
+// numbers are quran.com translations; the others come from the fawazahmed0/quran-api collection or AlQuran Cloud
+const TRANSLATIONS=[['eng-mustafakhattaba','Clear Quran (Khattab)'],['20','Saheeh International'],['85','Abdel Haleem'],['22','Yusuf Ali'],['19','Pickthall'],['203','Hilali & Khan'],
+  ['eng-muhammadasad','Muhammad Asad'],['eng-ajarberry','A.J. Arberry'],['eng-muftitaqiusmani','Taqi Usmani'],['eng-aliquliqarai','Ali Quli Qarai'],['eng-abulalamaududi','Maududi'],
+  ['eng-talalitani','Talal Itani'],['eng-mohammadhabibsh','M.H. Shakir'],['eng-abdulmajiddarya','Daryabadi'],['eng-wahiduddinkhan','Wahiduddin Khan'],['eng-tbirving','T.B. Irving'],
+  ['eng-safiurrahmanalm','Al-Mubarakpuri'],['en.qaribullah','Qaribullah & Darwish'],['eng-muhammadsarwar','Muhammad Sarwar']];
+const trName=id=>TRANSLATIONS.find(t=>t[0]===id)?.[1]||id;
+const isQdc=id=>/^\d+$/.test(id);
+const chosenTr=()=>{ const main=$('translation').value; return [main,...store.get('extratr',[]).filter(id=>id!==main&&TRANSLATIONS.some(t=>t[0]===id))]; };
+const surahTr=new Map();
+// ayah number -> text for one surah of a translation that quran.com does not supply
+function loadTr(id,su){
+  const key=id+'/'+su;
+  if(!surahTr.has(key)){
+    const cloud=id.startsWith('en.');
+    surahTr.set(key,fetch(cloud?`https://api.alquran.cloud/v1/surah/${su}/${id}`:`https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1/editions/${id}/${su}.json`)
+      .then(r=>{ if(!r.ok) throw 0; return r.json(); })
+      .then(d=>new Map(cloud?d.data.ayahs.map(a=>[a.numberInSurah,a.text]):d.chapter.map(a=>[a.verse,a.text])))
+      .catch(()=>{ surahTr.delete(key); return null; }));
+  }
+  return surahTr.get(key);
+}
 // translation text without footnote numbers or markup
 const plain=h=>(h||'Translation unavailable.').replace(/<sup[^>]*>.*?<\/sup>/g,'').replace(/<[^>]*>/g,'');
 function fit(){
@@ -684,7 +714,7 @@ $('menubtn').onclick=()=>showMenu($('menu').hidden);
 addEventListener('pointerdown',e=>{ if(!e.target.closest('#menu,#menubtn,#homemenu')) showMenu(false); });
 function redraw(){
   const cur=marks[Math.min(pos,marks.length-1)]; pause();
-  if(!cur) return load(page);
+  if(!cur) return load(page,null,chapter);
   const offset=pos-marks.findIndex(m=>m.key===cur.key);
   load(cur.page,(m,i,all)=>i===all.findIndex(x=>x.key===cur.key)+offset,cur.surah);
 }
@@ -719,6 +749,23 @@ $('juz').onchange=e=>{const j=+e.target.value; pause(); load(JUZ_PAGE[j-1],m=>m.
 // ---- press and hold a word
 const RECITERS=[['Mishary Alafasy','Alafasy_128kbps'],['Abdur-Rahman As-Sudais','Abdurrahmaan_As-Sudais_192kbps'],['Saud Ash-Shuraim','Saood_ash-Shuraym_128kbps'],['Al-Husary','Husary_128kbps'],['Al-Husary (teaching)','Husary_Muallim_128kbps'],['Al-Minshawi','Minshawy_Murattal_128kbps'],['Al-Minshawi (Mujawwad)','Minshawy_Mujawwad_192kbps'],['Abdul Basit','Abdul_Basit_Murattal_192kbps'],['Abdul Basit (Mujawwad)','Abdul_Basit_Mujawwad_128kbps'],['Maher Al-Muaiqly','MaherAlMuaiqly128kbps'],['Saad Al-Ghamdi','Ghamadi_40kbps'],['Abu Bakr Ash-Shatri','Abu_Bakr_Ash-Shaatree_128kbps'],['Hani Ar-Rifai','Hani_Rifai_192kbps'],['Ahmed Al-Ajmi','ahmed_ibn_ali_al_ajamy_128kbps'],['Yasser Ad-Dosari','Yasser_Ad-Dussary_128kbps'],['Nasser Al-Qatami','Nasser_Alqatami_128kbps'],['Abdullah Basfar','Abdullah_Basfar_192kbps'],['Ali Al-Hudhaify','Hudhaify_128kbps'],['Muhammad Ayyub','Muhammad_Ayyoub_128kbps'],['Muhammad Jibreel','Muhammad_Jibreel_128kbps']];
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('hifz.'+k))??d}catch(_){return d}},set(k,v){try{localStorage.setItem('hifz.'+k,JSON.stringify(v))}catch(_){}}};
+for(const [id,name] of TRANSLATIONS) $('translation').add(new Option(name,id));
+$('translation').value=store.get('translation','20'); if(!$('translation').value) $('translation').value='20';
+function listExtras(){
+  const on=chosenTr();
+  $('trlist').replaceChildren(...TRANSLATIONS.map(([id,name],n)=>{
+    const l=document.createElement('label'), c=document.createElement('input'); c.type='checkbox'; c.value=id; c.checked=on.includes(id); c.disabled=id===on[0];
+    c.onchange=()=>{
+      const rest=store.get('extratr',[]).filter(x=>x!==id); store.set('extratr',c.checked?[...rest,id]:rest); countExtras();
+      if(!$('home').hidden) return; $('view').value='ayah'; showMode(); redraw();
+    };
+    l.append(c,name); return l;
+  }));
+  countExtras();
+}
+const countExtras=()=>$('trcount').textContent='('+chosenTr().length+' shown)';
+listExtras();
+$('translation').addEventListener('change',()=>{ store.set('translation',$('translation').value); listExtras(); });
 for(const id of ['reciter','sreciter']){
   RECITERS.forEach(([n,f])=>$(id).add(new Option(id==='reciter'?n:'Reciter: '+n,f)));
   $(id).value=store.get('reciter',RECITERS[0][1]);
@@ -801,14 +848,16 @@ async function openSheet(el){
   labels(); showMenu(false); $('sheet').hidden=false;
   document.querySelector('#sheet .card').scrollTop=0; showTafsir(); centreWord();
   try{
-    const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?language=en&words=true&translations=${tr.value},57`);
+    const r=await fetch(`https://api.quran.com/api/v4/verses/by_key/${key}?language=en&words=true&translations=${isQdc(tr.value)?tr.value+',':''}57`);
     if(!r.ok) throw 0;
     const verse=(await r.json()).verse, list=verse.translations||[];
     if(picked.id!==id) return;
     const word=(verse.words||[]).find((w,k)=>w.char_type_name!=='end'&&String(w.position||k+1)===id.split(':')[2]);
     $('sdef').textContent=word?.translation?.text||'No definition'; centreWord();
     const text=n=>list.find(x=>String(x.resource_id)===n)?.text;
-    $('strans').textContent=plain(text(tr.value)); $('slit').textContent=text('57')?plain(text('57')):'Not available.';
+    if(isQdc(tr.value)) $('strans').textContent=plain(text(tr.value));
+    else{ const t=await loadTr(tr.value,+s); if(picked.id!==id) return; $('strans').textContent=t?plain(t.get(+a)):'Could not load the translation.'; }
+    $('slit').textContent=text('57')?plain(text('57')):'Not available.';
   }catch(_){ if(picked.id===id){ $('strans').textContent='Could not load the translation.'; $('sdef').textContent='Definition unavailable'; centreWord(); } }
 }
 // English tafsir from the spa5k/tafsir_api collection, one file per ayah.
